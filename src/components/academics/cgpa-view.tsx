@@ -2,9 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Pencil, X } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, GraduationCap, Loader2, Pencil, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { updateSemesterRecordAction } from "@/app/(dashboard)/cgpa/actions";
+import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
 import { PageHeader } from "@/components/layout/page-header";
@@ -12,6 +13,7 @@ import { SectionTabs, type SectionFilterValue } from "@/components/placement/sec
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -135,7 +137,17 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
     {
       id: "name",
       header: "Name",
-      cell: (row) => <span className="font-medium">{row.name}</span>,
+      cell: (row) => {
+        const initial = row.name.trim()[0]?.toUpperCase() ?? "S";
+        return (
+          <div className="flex items-center gap-2.5 font-semibold text-foreground">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7367f0]/12 text-[11px] font-bold text-[#7367f0]">
+              {initial}
+            </span>
+            <span>{row.name}</span>
+          </div>
+        );
+      },
       sortValue: (row) => row.name,
     },
     {
@@ -292,6 +304,20 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
     },
   ];
 
+  const avgCgpa = useMemo(() => {
+    const valid = rows.map((r) => r.cgpa).filter((v): v is number => v !== null);
+    if (valid.length === 0) return "—";
+    return (valid.reduce((sum, v) => sum + v, 0) / valid.length).toFixed(2);
+  }, [rows]);
+  const zeroArrearsCount = useMemo(
+    () => rows.filter((r) => r.standingArrears === 0).length,
+    [rows]
+  );
+  const withArrearsCount = useMemo(
+    () => rows.filter((r) => r.standingArrears > 0).length,
+    [rows]
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -306,8 +332,8 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
                 router.push(`/cgpa?semester=${val}`);
               }}
             >
-              <SelectTrigger className="w-40" aria-label="Select semester">
-                <SelectValue placeholder="Semester" />
+              <SelectTrigger className="w-40 bg-white" aria-label="Select semester">
+                <SelectValue>{`Semester ${semester}`}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {SEMESTERS.map((sem) => (
@@ -333,10 +359,54 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         }
       />
 
-      <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Total Students"
+            value={rows.length}
+            subtitle={`Semester ${semester}`}
+            icon={Users}
+            tone="blue"
+          />
+          <StatCard
+            title="Average CGPA"
+            value={avgCgpa}
+            subtitle="Batch average"
+            icon={GraduationCap}
+            tone="violet"
+          />
+          <StatCard
+            title="No Standing Arrears"
+            value={zeroArrearsCount}
+            subtitle="All-clear students"
+            icon={CheckCircle2}
+            tone="green"
+          />
+          <StatCard
+            title="With Standing Arrears"
+            value={withArrearsCount}
+            subtitle="Active backlogs"
+            icon={AlertCircle}
+            tone="orange"
+          />
+        </div>
+      </div>
 
-      <DataTable
-        data={filteredRows}
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold tracking-tight">
+              Semester {semester} Academic Records
+            </CardTitle>
+            <CardDescription>
+              Edit CGPA and standing arrears inline or filter by section and score.
+            </CardDescription>
+          </div>
+          <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={filteredRows}
         columns={columns}
         getRowKey={(row) => row.studentId}
         searchPlaceholder="Search by roll no or name..."
@@ -367,7 +437,9 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
             />
             <Select value={arrearFilter} onValueChange={(v) => setArrearFilter(v ?? "ALL")}>
               <SelectTrigger className="w-44" aria-label="Filter by arrear status">
-                <SelectValue placeholder="Arrear status" />
+                <SelectValue>
+                  {arrearFilter === "ALL" ? "All Arrear Statuses" : arrearFilter}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Arrear Statuses</SelectItem>
@@ -383,6 +455,8 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         emptyTitle="No student academic records found"
         emptyDescription="Add students or import the CGPA Excel sheet to manage semester records."
       />
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Eye, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Eye, GraduationCap, Pencil, RefreshCw, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
+import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
@@ -16,6 +17,7 @@ import { StudentProfileDrawer } from "@/components/students/student-profile-draw
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { StudentListItem } from "@/services/student.service";
 
@@ -84,15 +86,21 @@ export function NotInterestedView({
     {
       id: "name",
       header: "Name",
-      cell: (row) => (
-        <button
-          type="button"
-          onClick={() => setViewingStudent(row)}
-          className="font-medium text-left hover:underline focus-visible:outline-none focus-visible:underline"
-        >
-          {row.name}
-        </button>
-      ),
+      cell: (row) => {
+        const initial = row.name.trim()[0]?.toUpperCase() ?? "S";
+        return (
+          <button
+            type="button"
+            onClick={() => setViewingStudent(row)}
+            className="flex items-center gap-2.5 text-left font-semibold text-foreground hover:text-[#7367f0] focus-visible:outline-none"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7367f0]/12 text-[11px] font-bold text-[#7367f0]">
+              {initial}
+            </span>
+            <span>{row.name}</span>
+          </button>
+        );
+      },
       sortValue: (row) => row.name,
     },
     {
@@ -210,6 +218,15 @@ export function NotInterestedView({
     },
   ];
 
+  const withAspirationsCount = useMemo(
+    () => students.filter((s) => Boolean(s.aspirations?.trim())).length,
+    [students]
+  );
+  const zeroArrearsCount = useMemo(
+    () => students.filter((s) => s.standingArrears === 0).length,
+    [students]
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -227,31 +244,68 @@ export function NotInterestedView({
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard
+            title="Opted Out Students"
+            value={students.length}
+            subtitle={`Batch ${batchYear}`}
+            icon={UserX}
+            tone="violet"
+          />
+          <StatCard
+            title="Recorded Aspirations"
+            value={withAspirationsCount}
+            subtitle="Higher studies / business"
+            icon={GraduationCap}
+            tone="blue"
+          />
+          <StatCard
+            title="Zero Standing Arrears"
+            value={zeroArrearsCount}
+            subtitle="Clear academic record"
+            icon={CheckCircle2}
+            tone="green"
+          />
+        </div>
       </div>
 
-      <DataTable
-        data={filteredStudents}
-        columns={columns}
-        getRowKey={(row) => row.id}
-        searchPlaceholder="Search by name, roll no, or register no..."
-        searchableText={(row) =>
-          `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.aspirations ?? ""}`
-        }
-        filterSlot={
-          <Input
-            type="search"
-            value={aspirationSearch}
-            onChange={(e) => setAspirationSearch(e.target.value)}
-            placeholder="Filter by aspirations..."
-            aria-label="Filter by aspirations"
-            className="w-56"
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold tracking-tight">
+              Not Interested Students List
+            </CardTitle>
+            <CardDescription>
+              Track opt-out reasons, career aspirations, and academic profile.
+            </CardDescription>
+          </div>
+          <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={filteredStudents}
+            columns={columns}
+            getRowKey={(row) => row.id}
+            searchPlaceholder="Search by name, roll no, or register no..."
+            searchableText={(row) =>
+              `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.aspirations ?? ""}`
+            }
+            filterSlot={
+              <Input
+                type="search"
+                value={aspirationSearch}
+                onChange={(e) => setAspirationSearch(e.target.value)}
+                placeholder="Filter by aspirations..."
+                aria-label="Filter by aspirations"
+                className="w-56"
+              />
+            }
+            emptyTitle="No not-interested students found"
+            emptyDescription="Students marked as Not Interested will appear here."
           />
-        }
-        emptyTitle="No not-interested students found"
-        emptyDescription="Students marked as Not Interested will appear here."
-      />
+        </CardContent>
+      </Card>
 
       <EditAspirationsDialog
         student={aspirationsStudent}

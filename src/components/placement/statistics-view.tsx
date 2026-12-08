@@ -20,6 +20,7 @@ import { CompanyDetailDrawer } from "@/components/placement/company-detail-drawe
 import { CompanyFormDialog } from "@/components/placement/company-form-dialog";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CompanyStatisticRow, StatisticsOverview } from "@/services/company.service";
 
 interface StatisticsViewProps {
@@ -45,51 +46,74 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
   const columns: DataTableColumn<CompanyStatisticRow & { sNo: number }>[] = [
     {
       id: "sNo",
-      header: "S No",
-      cell: (row) => row.sNo,
-      sortValue: (row) => row.sNo,
-      align: "right",
-      className: "w-16",
+      header: "#",
+      cell: (row) => (
+        <span className="text-xs font-medium text-muted-foreground">{row.sNo}</span>
+      ),
+      align: "left",
+      className: "w-14",
     },
     {
       id: "companyName",
-      header: "Name of the Company",
-      cell: (row) => (
-        <button
-          type="button"
-          onClick={() => setSelectedCompany(row)}
-          className="font-medium text-left hover:underline focus-visible:outline-none focus-visible:underline"
-        >
-          {row.companyName}
-        </button>
-      ),
+      header: "Company",
+      cell: (row) => {
+        const initial = row.companyName.trim()[0]?.toUpperCase() ?? "C";
+        return (
+          <button
+            type="button"
+            onClick={() => setSelectedCompany(row)}
+            className="flex items-center gap-3 text-left font-semibold text-foreground hover:text-[#7367f0] focus-visible:outline-none"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#7367f0]/12 text-xs font-bold text-[#7367f0]">
+              {initial}
+            </span>
+            <span>{row.companyName}</span>
+          </button>
+        );
+      },
       sortValue: (row) => row.companyName,
     },
     {
       id: "totalOffers",
       header: "Total Offers",
-      cell: (row) => <span className="font-semibold">{row.totalOffers}</span>,
+      cell: (row) => (
+        <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">
+          {row.totalOffers}
+        </span>
+      ),
       sortValue: (row) => row.totalOffers,
       align: "right",
     },
     {
       id: "uniqueStudents",
       header: "Unique Students",
-      cell: (row) => row.uniqueStudents,
+      cell: (row) => (
+        <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+          {row.uniqueStudents}
+        </span>
+      ),
       sortValue: (row) => row.uniqueStudents,
       align: "right",
     },
     {
       id: "highestPackage",
       header: "Highest Package",
-      cell: (row) => formatLpa(row.highestPackageLpa),
+      cell: (row) => (
+        <span className="font-semibold text-foreground tabular-nums">
+          {formatLpa(row.highestPackageLpa)}
+        </span>
+      ),
       sortValue: (row) => row.highestPackageLpa ?? -1,
       align: "right",
     },
     {
       id: "averagePackage",
       header: "Average Package",
-      cell: (row) => formatLpa(row.averagePackageLpa),
+      cell: (row) => (
+        <span className="text-muted-foreground tabular-nums">
+          {formatLpa(row.averagePackageLpa)}
+        </span>
+      ),
       sortValue: (row) => row.averagePackageLpa ?? -1,
       align: "right",
     },
@@ -102,7 +126,8 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon"
+            className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
             onClick={() => setSelectedCompany(row)}
             aria-label={`View offers for ${row.companyName}`}
           >
@@ -111,7 +136,8 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon"
+            className="h-8 w-8 text-[#7367f0] hover:bg-[#7367f0]/10 hover:text-[#7367f0]"
             onClick={() => setEditingCompany({ id: row.companyId, name: row.companyName })}
             aria-label={`Edit ${row.companyName}`}
           >
@@ -131,7 +157,11 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
           <>
             <ImportButton sheet="PLACED" label="Import Offers" />
             <ExportButton sheet="statistics" label="Export STATISTICS sheet" />
-            <Button type="button" onClick={() => setIsAddOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+            >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Add Company
             </Button>
@@ -139,52 +169,74 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard
-          title="Total Offers"
-          value={overview.totalOffers}
-          icon={BriefcaseBusiness}
-        />
-        <StatCard
-          title="Unique Students"
-          value={overview.uniqueStudentsPlaced}
-          subtitle="Distinct placed"
-          icon={UserCheck}
-          iconClassName="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-        />
-        <StatCard
-          title="Companies Visited"
-          value={overview.companiesVisited}
-          icon={Building2}
-          iconClassName="bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-        />
-        <StatCard
-          title="Highest Package"
-          value={formatLpa(overview.highestPackageLpa)}
-          icon={Award}
-        />
-        <StatCard
-          title="Average Package"
-          value={formatLpa(overview.averagePackageLpa)}
-          icon={TrendingUp}
-        />
-        <StatCard
-          title="Multiple Offers"
-          value={overview.multiOfferStudents}
-          subtitle="Students with 2+ offers"
-          icon={Users}
-        />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard
+            title="Total Offers"
+            value={overview.totalOffers}
+            subtitle={`Batch ${batchYear}`}
+            icon={BriefcaseBusiness}
+            tone="blue"
+          />
+          <StatCard
+            title="Unique Students Placed"
+            value={overview.uniqueStudentsPlaced}
+            subtitle="Distinct placed"
+            icon={UserCheck}
+            tone="green"
+          />
+          <StatCard
+            title="Companies Visited"
+            value={overview.companiesVisited}
+            subtitle="Recruiting partners"
+            icon={Building2}
+            tone="violet"
+          />
+          <StatCard
+            title="Highest Package"
+            value={formatLpa(overview.highestPackageLpa)}
+            subtitle="Top CTC offered"
+            icon={Award}
+            tone="orange"
+          />
+          <StatCard
+            title="Average Package"
+            value={formatLpa(overview.averagePackageLpa)}
+            subtitle="Across all offers"
+            icon={TrendingUp}
+            tone="green"
+          />
+          <StatCard
+            title="Multiple Offers"
+            value={overview.multiOfferStudents}
+            subtitle="Students with 2+ offers"
+            icon={Users}
+            tone="blue"
+          />
+        </div>
       </div>
 
-      <DataTable
-        data={indexedRows}
-        columns={columns}
-        getRowKey={(row) => row.companyId}
-        searchPlaceholder="Search companies..."
-        searchableText={(row) => row.companyName}
-        emptyTitle="No company offers recorded yet"
-        emptyDescription="Import the PLACED sheet or add placement offers to see company statistics."
-      />
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-bold tracking-tight">
+            Company Offer Summary
+          </CardTitle>
+          <CardDescription>
+            Click any company row or eye icon to inspect student-wise offers and packages.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={indexedRows}
+            columns={columns}
+            getRowKey={(row) => row.companyId}
+            searchPlaceholder="Search companies..."
+            searchableText={(row) => row.companyName}
+            emptyTitle="No company offers recorded yet"
+            emptyDescription="Import the PLACED sheet or add placement offers to see company statistics."
+          />
+        </CardContent>
+      </Card>
 
       <CompanyDetailDrawer
         company={selectedCompany}

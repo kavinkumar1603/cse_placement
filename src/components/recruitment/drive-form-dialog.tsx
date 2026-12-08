@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
+  createCompanyForRecruitmentAction,
   createDriveAction,
   updateDriveAction,
 } from "@/app/(dashboard)/recruitment/actions";
@@ -36,6 +38,25 @@ import {
 import type { DomainItem } from "@/services/domain.service";
 import type { RecruitmentDriveSummary } from "@/services/recruitment.service";
 
+const DEFAULT_JOB_ROLES = [
+  "Software Engineer",
+  "Full Stack Developer",
+  "Frontend Developer",
+  "Backend Developer",
+  "SDE-1",
+  "Member Technical Staff",
+  "Associate Software Engineer",
+  "Graduate Engineer Trainee",
+  "Data Analyst",
+  "Data Scientist",
+  "Cloud Engineer",
+  "DevOps Engineer",
+  "QA / Test Engineer",
+  "Cybersecurity Analyst",
+  "Mobile App Developer",
+  "UI/UX Designer",
+];
+
 interface DriveFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -54,7 +75,24 @@ export function DriveFormDialog({
   onSaved,
 }: DriveFormDialogProps) {
   const isEdit = Boolean(editingDrive);
+  const [companyOptions, setCompanyOptions] =
+    useState<Array<{ id: string; name: string }>>(companies);
   const [companyId, setCompanyId] = useState(editingDrive?.companyId ?? companies[0]?.id ?? "");
+  const [showNewCompany, setShowNewCompany] = useState(false);
+  const [newCompanyName, setNewCompanyName] = useState("");
+  const [newCompanyIndustry, setNewCompanyIndustry] = useState("");
+  const [newCompanyWebsite, setNewCompanyWebsite] = useState("");
+  const [isCreatingCompany, startCreateCompany] = useTransition();
+
+  const [roleOptions, setRoleOptions] = useState<string[]>(() => {
+    const set = new Set(DEFAULT_JOB_ROLES);
+    if (editingDrive?.jobRole) set.add(editingDrive.jobRole);
+    return Array.from(set);
+  });
+  const [customRoleMode, setCustomRoleMode] = useState(
+    Boolean(editingDrive?.jobRole && !DEFAULT_JOB_ROLES.includes(editingDrive.jobRole))
+  );
+
   const [title, setTitle] = useState(editingDrive?.title ?? "");
   const [jobRole, setJobRole] = useState(editingDrive?.jobRole ?? "");
   const [packageAmount, setPackageAmount] = useState(
@@ -143,7 +181,35 @@ export function DriveFormDialog({
   };
 
   const selectedCompanyName =
-    companies.find((c) => c.id === companyId)?.name ?? "Select company";
+    companyOptions.find((c) => c.id === companyId)?.name ?? "Select company";
+
+  const handleCreateCompany = () => {
+    if (!newCompanyName.trim()) {
+      toast.error("Company name is required.");
+      return;
+    }
+    startCreateCompany(async () => {
+      const res = await createCompanyForRecruitmentAction({
+        name: newCompanyName.trim(),
+        industry: newCompanyIndustry.trim(),
+        website: newCompanyWebsite.trim(),
+      });
+      if (!res.success || !res.data) {
+        toast.error(res.error ?? "Unable to create company.");
+        return;
+      }
+      const created = res.data;
+      setCompanyOptions((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setCompanyId(created.id);
+      setNewCompanyName("");
+      setNewCompanyIndustry("");
+      setNewCompanyWebsite("");
+      setShowNewCompany(false);
+      toast.success(`Company "${created.name}" created.`);
+    });
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -165,13 +231,23 @@ export function DriveFormDialog({
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="min-w-0 space-y-1.5">
-                <Label className="text-xs font-semibold">Company</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold">Company</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCompany((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7367f0] hover:underline"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    {showNewCompany ? "Cancel" : "New Company"}
+                  </button>
+                </div>
                 <Select value={companyId} onValueChange={(v) => setCompanyId(v ?? "")}>
                   <SelectTrigger className="h-9 w-full min-w-0 bg-white">
                     <SelectValue className="truncate">{selectedCompanyName}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {companies.map((c) => (
+                    {companyOptions.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.name}
                       </SelectItem>
@@ -193,17 +269,105 @@ export function DriveFormDialog({
                 />
               </div>
 
+              {showNewCompany && (
+                <div className="space-y-3 rounded-xl border border-[#7367f0]/30 bg-white p-3 sm:col-span-2">
+                  <p className="text-xs font-semibold text-[#7367f0]">
+                    Add New Company
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <Input
+                      value={newCompanyName}
+                      onChange={(e) => setNewCompanyName(e.target.value)}
+                      placeholder="Company name *"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={newCompanyIndustry}
+                      onChange={(e) => setNewCompanyIndustry(e.target.value)}
+                      placeholder="Industry (optional)"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={newCompanyWebsite}
+                      onChange={(e) => setNewCompanyWebsite(e.target.value)}
+                      placeholder="Website (optional)"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isCreatingCompany}
+                      onClick={handleCreateCompany}
+                      className="h-8 rounded-lg bg-[#7367f0] text-xs text-white hover:bg-[#6256e5]"
+                    >
+                      {isCreatingCompany ? "Creating..." : "Save & Select Company"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="job-role" className="text-xs font-semibold">
-                  Job Role
-                </Label>
-                <Input
-                  id="job-role"
-                  value={jobRole}
-                  onChange={(e) => setJobRole(e.target.value)}
-                  placeholder="e.g. Software Engineer"
-                  className="h-9 bg-white"
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="job-role" className="text-xs font-semibold">
+                    Job Role
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() => setCustomRoleMode((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7367f0] hover:underline"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    {customRoleMode ? "Choose Preset" : "Custom Role"}
+                  </button>
+                </div>
+                {customRoleMode ? (
+                  <div className="flex gap-1.5">
+                    <Input
+                      id="job-role"
+                      value={jobRole}
+                      onChange={(e) => setJobRole(e.target.value)}
+                      placeholder="Enter new job role..."
+                      className="h-9 bg-white"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 shrink-0 rounded-lg text-xs"
+                      onClick={() => {
+                        const trimmed = jobRole.trim();
+                        if (!trimmed) return;
+                        if (!roleOptions.includes(trimmed)) {
+                          setRoleOptions((prev) => [trimmed, ...prev]);
+                        }
+                        setCustomRoleMode(false);
+                        toast.success(`Role "${trimmed}" selected.`);
+                      }}
+                    >
+                      Use
+                    </Button>
+                  </div>
+                ) : (
+                  <Select
+                    value={jobRole}
+                    onValueChange={(v) => setJobRole(v ?? "")}
+                  >
+                    <SelectTrigger className="h-9 w-full min-w-0 bg-white">
+                      <SelectValue className="truncate">
+                        {jobRole || "Select or add role"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {roleOptions.map((role) => (
+                        <SelectItem key={role} value={role}>
+                          {role}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               <div className="grid min-w-0 grid-cols-3 gap-2">

@@ -2,15 +2,20 @@
 
 import { Fragment, useMemo, useState, useTransition } from "react";
 import {
+  Award,
+  BriefcaseBusiness,
+  Building2,
   ChevronDown,
   ChevronRight,
   Pencil,
   Plus,
   Search,
   Trash2,
+  UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteOfferAction } from "@/app/(dashboard)/placed/actions";
+import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
@@ -20,6 +25,7 @@ import { OfferFormDialog } from "@/components/placement/offer-form-dialog";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -112,6 +118,20 @@ export function PlacedView({
     });
   };
 
+  const totalOffersCount = useMemo(
+    () => students.reduce((sum, s) => sum + s.offers.length, 0),
+    [students]
+  );
+  const multiOfferCount = useMemo(
+    () => students.filter((s) => s.offers.length > 1).length,
+    [students]
+  );
+  const internshipCount = useMemo(
+    () =>
+      students.filter((s) => s.offers.some((o) => Boolean(o.internshipDuration))).length,
+    [students]
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -125,7 +145,11 @@ export function PlacedView({
               label="Export PLACED sheet"
               params={{ section: sectionFilter }}
             />
-            <Button type="button" onClick={() => setIsAddOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+            >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Add Offer
             </Button>
@@ -133,51 +157,95 @@ export function PlacedView({
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Placed Students"
+            value={students.length}
+            subtitle={`Batch ${batchYear}`}
+            icon={UserCheck}
+            tone="green"
           />
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search student or company..."
-            aria-label="Search placed students or company"
-            className="pl-9"
+          <StatCard
+            title="Total Offers"
+            value={totalOffersCount}
+            subtitle="All offer letters"
+            icon={BriefcaseBusiness}
+            tone="blue"
+          />
+          <StatCard
+            title="Multiple Offers"
+            value={multiOfferCount}
+            subtitle="Students with 2+ offers"
+            icon={Award}
+            tone="violet"
+          />
+          <StatCard
+            title="With Internships"
+            value={internshipCount}
+            subtitle="Internship attached"
+            icon={Building2}
+            tone="orange"
           />
         </div>
-        <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
       </div>
 
-      {filteredStudents.length === 0 ? (
-        <EmptyState
-          title="No placed students found"
-          description="Add a placement offer or import the PLACED Excel sheet."
-        />
-      ) : (
-        <div className="rounded-xl border bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader className="bg-muted/60">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-10" />
-                  <TableHead>Roll No</TableHead>
-                  <TableHead>Register No</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Section</TableHead>
-                  <TableHead>Mobile</TableHead>
-                  <TableHead>Company</TableHead>
-                  <TableHead>Internship Duration</TableHead>
-                  <TableHead>Starting On</TableHead>
-                  <TableHead>Ending Date</TableHead>
-                  <TableHead className="text-right">Package</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold tracking-tight">
+              Placed Students & Offers
+            </CardTitle>
+            <CardDescription>
+              Expand rows with multiple offers to view all company packages and internship dates.
+            </CardDescription>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search student or company..."
+                aria-label="Search placed students or company"
+                className="pl-9"
+              />
+            </div>
+            <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          {filteredStudents.length === 0 ? (
+            <EmptyState
+              title="No placed students found"
+              description="Add a placement offer or import the PLACED Excel sheet."
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <Table>
+                <TableHeader className="bg-[#f8f9fc]">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-10" />
+                    <TableHead>Roll No</TableHead>
+                    <TableHead>Register No</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Section</TableHead>
+                    <TableHead>Mobile</TableHead>
+                    <TableHead>Company</TableHead>
+                    <TableHead>Internship Duration</TableHead>
+                    <TableHead>Starting On</TableHead>
+                    <TableHead>Ending Date</TableHead>
+                    <TableHead className="text-right">Package</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                 {filteredStudents.map((student) => {
                   const primaryOffer = student.offers[0];
                   const hasMultiple = student.offers.length > 1;
@@ -360,9 +428,10 @@ export function PlacedView({
                 })}
               </TableBody>
             </Table>
-          </div>
-        </div>
-      )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <OfferFormDialog
         open={isAddOpen}

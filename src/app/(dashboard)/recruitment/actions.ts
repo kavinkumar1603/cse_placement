@@ -10,6 +10,7 @@ import type {
   RoundResultUpdateInput,
 } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
+import { createCompany } from "@/services/company.service";
 import { listStudentsWithDomains, type StudentDomainRow } from "@/services/domain.service";
 import {
   addRecruitmentRound,
@@ -28,6 +29,33 @@ export interface ActionResult<T = undefined> {
   success: boolean;
   data?: T;
   error?: string;
+}
+
+export async function createCompanyForRecruitmentAction(input: {
+  name: string;
+  industry?: string;
+  website?: string;
+}): Promise<ActionResult<{ id: string; name: string }>> {
+  const staff = await requireStaff();
+  try {
+    const company = await createCompany(
+      {
+        name: input.name,
+        industry: input.industry ?? "",
+        website: input.website ?? "",
+      },
+      staff.userId
+    );
+    revalidatePath("/recruitment");
+    revalidatePath("/statistics");
+    revalidatePath("/dashboard");
+    return { success: true, data: company };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Unable to create company.",
+    };
+  }
 }
 
 export async function createDriveAction(

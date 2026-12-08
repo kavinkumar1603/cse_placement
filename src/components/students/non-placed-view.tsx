@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Eye, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Pencil, Plus, RefreshCw, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
+import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
@@ -16,6 +17,7 @@ import { StudentProfileDrawer } from "@/components/students/student-profile-draw
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -102,15 +104,21 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     {
       id: "name",
       header: "Name",
-      cell: (row) => (
-        <button
-          type="button"
-          onClick={() => setViewingStudent(row)}
-          className="font-medium text-left hover:underline focus-visible:outline-none focus-visible:underline"
-        >
-          {row.name}
-        </button>
-      ),
+      cell: (row) => {
+        const initial = row.name.trim()[0]?.toUpperCase() ?? "S";
+        return (
+          <button
+            type="button"
+            onClick={() => setViewingStudent(row)}
+            className="flex items-center gap-2.5 text-left font-semibold text-foreground hover:text-[#7367f0] focus-visible:outline-none"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7367f0]/12 text-[11px] font-bold text-[#7367f0]">
+              {initial}
+            </span>
+            <span>{row.name}</span>
+          </button>
+        );
+      },
       sortValue: (row) => row.name,
     },
     {
@@ -230,6 +238,19 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     },
   ];
 
+  const nonPlacedCount = useMemo(
+    () => students.filter((s) => s.status === "non_placed").length,
+    [students]
+  );
+  const interestedCount = useMemo(
+    () => students.filter((s) => s.status === "interested").length,
+    [students]
+  );
+  const zeroArrearCount = useMemo(
+    () => students.filter((s) => s.standingArrears === 0).length,
+    [students]
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -249,7 +270,11 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
                 arrearStatus: arrearFilter,
               }}
             />
-            <Button type="button" onClick={() => setIsAddOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+            >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Add Student
             </Button>
@@ -257,27 +282,72 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Tabs
-          value={statusTab}
-          onValueChange={(val) => setStatusTab(val as StatusTabValue)}
-        >
-          <TabsList>
-            <TabsTrigger value="ALL">All ({students.length})</TabsTrigger>
-            <TabsTrigger value="non_placed">
-              Non-Placed ({students.filter((s) => s.status === "non_placed").length})
-            </TabsTrigger>
-            <TabsTrigger value="interested">
-              Interested ({students.filter((s) => s.status === "interested").length})
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Total Awaiting"
+            value={students.length}
+            subtitle={`Batch ${batchYear}`}
+            icon={Users}
+            tone="blue"
+          />
+          <StatCard
+            title="Non-Placed"
+            value={nonPlacedCount}
+            subtitle="Active pool"
+            icon={Clock}
+            tone="orange"
+          />
+          <StatCard
+            title="Interested"
+            value={interestedCount}
+            subtitle="Actively preparing"
+            icon={Sparkles}
+            tone="violet"
+          />
+          <StatCard
+            title="Zero Standing Arrears"
+            value={zeroArrearCount}
+            subtitle="Eligible without backlogs"
+            icon={CheckCircle2}
+            tone="green"
+          />
+        </div>
       </div>
 
-      <DataTable
-        data={filteredStudents}
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold tracking-tight">
+              Eligible & Awaiting Students
+            </CardTitle>
+            <CardDescription>
+              Filter by placement status, section, CGPA range, or arrear status.
+            </CardDescription>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Tabs
+              value={statusTab}
+              onValueChange={(val) => setStatusTab(val as StatusTabValue)}
+            >
+              <TabsList>
+                <TabsTrigger value="ALL">All ({students.length})</TabsTrigger>
+                <TabsTrigger value="non_placed">
+                  Non-Placed ({nonPlacedCount})
+                </TabsTrigger>
+                <TabsTrigger value="interested">
+                  Interested ({interestedCount})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          <DataTable
+            data={filteredStudents}
         columns={columns}
         getRowKey={(row) => row.id}
         searchPlaceholder="Search by name, roll no, or register no..."
@@ -310,7 +380,9 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
             />
             <Select value={arrearFilter} onValueChange={(v) => setArrearFilter(v ?? "ALL")}>
               <SelectTrigger className="w-44" aria-label="Filter by arrear status">
-                <SelectValue placeholder="Arrear status" />
+                <SelectValue>
+                  {arrearFilter === "ALL" ? "All Arrear Statuses" : arrearFilter}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Arrear Statuses</SelectItem>
@@ -326,6 +398,8 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         emptyTitle="No non-placed students match these filters"
         emptyDescription="Add a student or import the NON_PLACED Excel sheet."
       />
+        </CardContent>
+      </Card>
 
       <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus="non_placed" />
 
