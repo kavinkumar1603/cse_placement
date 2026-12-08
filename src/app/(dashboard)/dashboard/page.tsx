@@ -85,39 +85,47 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Students"
-          value={overview.totalStudents}
-          subtitle={`Batch ${batchYear} (Sections A–D)`}
-          icon={Users}
-        />
-        <StatCard
-          title="Placed"
-          value={overview.placedCount}
-          subtitle={`${percentageData.percentage}% placement rate`}
-          icon={CheckCircle2}
-          iconClassName="bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-        />
-        <StatCard
-          title="Non-Placed"
-          value={overview.nonPlacedCount}
-          subtitle={`${overview.interestedCount} interested • ${overview.notInterestedCount} not interested`}
-          icon={Clock}
-          iconClassName="bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-        />
-        <StatCard
-          title="Companies"
-          value={overview.totalCompanies}
-          subtitle={`${overview.totalOffers} total offers`}
-          icon={Building2}
-          iconClassName="bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-        />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Total Students"
+            value={overview.totalStudents}
+            subtitle={`Batch ${batchYear} (A–D)`}
+            icon={Users}
+            tone="green"
+          />
+          <StatCard
+            title="Placed Students"
+            value={overview.placedCount}
+            subtitle={`${percentageData.percentage}% placement rate`}
+            icon={CheckCircle2}
+            tone="blue"
+          />
+          <StatCard
+            title="Active / Non-Placed"
+            value={overview.nonPlacedCount + overview.interestedCount}
+            subtitle={`${overview.interestedCount} interested`}
+            icon={Clock}
+            tone="violet"
+          />
+          <StatCard
+            title="Companies"
+            value={overview.totalCompanies}
+            subtitle={`${overview.totalOffers} total offers`}
+            icon={Building2}
+            tone="orange"
+          />
+        </div>
       </div>
 
-      <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
+      <PlacementCharts
+        sectionRows={summary.rows}
+        overview={overview}
+        percentage={percentageData.percentage}
+        batchYear={batchYear}
+      />
 
-      <PlacementCharts sectionRows={summary.rows} overview={overview} />
+      <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
     </div>
   );
 }

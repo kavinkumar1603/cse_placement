@@ -63,36 +63,36 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
 
   return (
     <Sidebar
-      variant="floating"
+      variant="sidebar"
       collapsible="icon"
-      className="[&_[data-slot=sidebar-inner]]:rounded-xl [&_[data-slot=sidebar-inner]]:shadow-md [&_[data-slot=sidebar-inner]]:border [&_[data-slot=sidebar-inner]]:border-sidebar-border/80"
+      className="border-r border-sidebar-border bg-sidebar"
     >
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-3 group-data-[collapsible=icon]:px-1.5">
+      <SidebarHeader className="px-4 py-4 group-data-[collapsible=icon]:px-2">
         <Link
           href="/dashboard"
           className="flex items-center gap-3 overflow-hidden group-data-[collapsible=icon]:justify-center"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7367f0]/15 text-[#7367f0]">
+            <GraduationCap className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate text-sm font-semibold text-sidebar-foreground">
+            <span className="truncate text-base font-bold tracking-tight text-foreground">
               CSE Placement
             </span>
-            <span className="truncate text-xs text-sidebar-foreground/70">
+            <span className="truncate text-[11px] font-medium text-muted-foreground">
               SECE • Batch {batchYear}
             </span>
           </div>
         </Link>
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent className="px-2">
         <SidebarGroup>
-          <SidebarGroupLabel className="text-sidebar-foreground/60">
+          <SidebarGroupLabel className="px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">
             Placement Portal
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="gap-1.5">
+            <SidebarMenu className="gap-2">
               {MAIN_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(item.href);
@@ -101,10 +101,10 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                     <SidebarMenuButton
                       isActive={active}
                       tooltip={item.label}
-                      className="rounded-xl transition-colors"
+                      className="h-10 rounded-xl border border-border/80 bg-white px-3 text-[13px] font-medium text-slate-600 transition-all hover:bg-slate-50 hover:text-slate-900 data-active:border-[#111317] data-active:bg-[#111317] data-active:text-white data-active:shadow-sm"
                       render={<Link href={item.href} />}
                     >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -116,11 +116,11 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
 
         {role === "admin" && (
           <SidebarGroup>
-            <SidebarGroupLabel className="text-sidebar-foreground/60">
+            <SidebarGroupLabel className="px-2 text-[11px] font-semibold tracking-wider text-muted-foreground/70 uppercase">
               Administration
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu className="gap-1.5">
+              <SidebarMenu className="gap-2">
                 {ADMIN_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const active = isRouteActive(item.href);
@@ -129,10 +129,10 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                       <SidebarMenuButton
                         isActive={active}
                         tooltip={item.label}
-                        className="rounded-xl transition-colors"
+                        className="h-10 rounded-xl border border-border/80 bg-white px-3 text-[13px] font-medium text-slate-600 transition-all hover:bg-slate-50 hover:text-slate-900 data-active:border-[#111317] data-active:bg-[#111317] data-active:text-white data-active:shadow-sm"
                         render={<Link href={item.href} />}
                       >
-                        <Icon className="h-4 w-4" aria-hidden="true" />
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -144,8 +144,8 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
         )}
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border px-3 py-2.5 group-data-[collapsible=icon]:hidden">
-        <p className="truncate text-[11px] text-sidebar-foreground/60">
+      <SidebarFooter className="border-t border-sidebar-border px-4 py-3 group-data-[collapsible=icon]:hidden">
+        <p className="truncate text-[11px] font-medium text-muted-foreground">
           Dept. of CSE • Sri Eshwar College
         </p>
       </SidebarFooter>

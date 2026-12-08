@@ -19,64 +19,103 @@ export function SectionSummaryTable({ summary, percentage }: SectionSummaryTable
   const { rows, totals } = summary;
 
   return (
-    <Card className="rounded-xl border shadow-xs">
-      <CardHeader className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="rounded-2xl border border-border bg-white shadow-xs">
+      <CardHeader className="flex flex-col gap-2 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle className="text-base font-semibold">STATUS — Section Summary</CardTitle>
+          <CardTitle className="text-base font-bold tracking-tight">
+            Section-wise Placement List
+          </CardTitle>
           <CardDescription>
             Mutually exclusive placement status breakdown across CSE sections A–D.
           </CardDescription>
         </div>
-        <div className="rounded-lg border bg-muted/40 px-3 py-1.5 text-sm font-medium tabular-nums">
-          Placement Percentage:{" "}
-          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+        <div className="inline-flex items-center gap-2 rounded-xl border border-border bg-[#f8f9fc] px-3.5 py-1.5 text-xs font-semibold tabular-nums">
+          <span className="text-muted-foreground">Placement Rate</span>
+          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-600">
             {percentage}%
           </span>
         </div>
       </CardHeader>
       <CardContent>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-xl border border-border/80">
           <Table>
-            <TableHeader className="bg-muted/60">
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="font-semibold">Section</TableHead>
-                <TableHead className="text-right font-semibold">Placed</TableHead>
-                <TableHead className="text-right font-semibold">Non Placed</TableHead>
-                <TableHead className="text-right font-semibold">Interested</TableHead>
-                <TableHead className="text-right font-semibold">Not Interested</TableHead>
-                <TableHead className="text-right font-semibold">Total Strength</TableHead>
+            <TableHeader className="bg-[#f8f9fc]">
+              <TableRow className="border-b border-border/80 hover:bg-transparent">
+                <TableHead className="py-3 text-xs font-semibold text-muted-foreground">
+                  Section
+                </TableHead>
+                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
+                  Placed
+                </TableHead>
+                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
+                  Non Placed
+                </TableHead>
+                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
+                  Interested
+                </TableHead>
+                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
+                  Not Interested
+                </TableHead>
+                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
+                  Total Strength
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((row) => (
-                <TableRow key={row.section} className="hover:bg-muted/40">
-                  <TableCell className="font-medium">Section {row.section}</TableCell>
-                  <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {row.placed}
+                <TableRow key={row.section} className="border-b border-border/60 hover:bg-[#fafbfe]">
+                  <TableCell className="py-3.5 font-semibold text-foreground">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#7367f0]/12 text-xs font-bold text-[#7367f0]">
+                        {row.section}
+                      </span>
+                      <span>Section {row.section}</span>
+                    </div>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-amber-700 dark:text-amber-400">
-                    {row.nonPlaced}
+                  <TableCell className="py-3.5 text-right tabular-nums">
+                    <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600">
+                      {row.placed}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-blue-700 dark:text-blue-400">
-                    {row.interested}
+                  <TableCell className="py-3.5 text-right tabular-nums">
+                    <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-600">
+                      {row.nonPlaced}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {row.notInterested}
+                  <TableCell className="py-3.5 text-right tabular-nums">
+                    <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-600">
+                      {row.interested}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-right font-medium tabular-nums">
+                  <TableCell className="py-3.5 text-right tabular-nums">
+                    <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                      {row.notInterested}
+                    </span>
+                  </TableCell>
+                  <TableCell className="py-3.5 text-right font-bold text-foreground tabular-nums">
                     {row.totalStrength}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
-              <TableRow className="bg-muted/50 font-semibold">
-                <TableCell>Total</TableCell>
-                <TableCell className="text-right tabular-nums">{totals.placed}</TableCell>
-                <TableCell className="text-right tabular-nums">{totals.nonPlaced}</TableCell>
-                <TableCell className="text-right tabular-nums">{totals.interested}</TableCell>
-                <TableCell className="text-right tabular-nums">{totals.notInterested}</TableCell>
-                <TableCell className="text-right tabular-nums">{totals.totalStrength}</TableCell>
+              <TableRow className="bg-[#f8f9fc] font-bold">
+                <TableCell className="py-3.5">Total</TableCell>
+                <TableCell className="py-3.5 text-right tabular-nums text-emerald-600">
+                  {totals.placed}
+                </TableCell>
+                <TableCell className="py-3.5 text-right tabular-nums text-amber-600">
+                  {totals.nonPlaced}
+                </TableCell>
+                <TableCell className="py-3.5 text-right tabular-nums text-sky-600">
+                  {totals.interested}
+                </TableCell>
+                <TableCell className="py-3.5 text-right tabular-nums text-slate-600">
+                  {totals.notInterested}
+                </TableCell>
+                <TableCell className="py-3.5 text-right tabular-nums">
+                  {totals.totalStrength}
+                </TableCell>
               </TableRow>
             </TableFooter>
           </Table>
