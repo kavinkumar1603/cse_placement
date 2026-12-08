@@ -1,0 +1,103 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { isStaffRole } from "@/lib/permissions/roles";
+
+const LOGIN_PATH = "/login";
+const DEFAULT_AUTHENTICATED_PATH = "/dashboard";
+
+function copyCookies(source: NextResponse, target: NextResponse) {
+  source.cookies.getAll().forEach((cookie) => {
+    target.cookies.set(cookie);
+  });
+}
+
+export async function proxy(request: NextRequest) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !anonKey) {
+    return NextResponse.next({ request });
+  }
+
+  let supabaseResponse = NextResponse.next({ request });
+
+  const supabase = createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => {
+          request.cookies.set(name, value);
+        });
+        supabaseResponse = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => {
+          supabaseResponse.cookies.set(name, value, options);
+        });
+      },
+    },
+  });
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let isActiveStaff = false;
+
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile && profile.is_active && isStaffRole(profile.role)) {
+      isActiveStaff = true;
+    } else {
+      await supabase.auth.signOut();
+    }
+  }
+
+  const { pathname } = request.nextUrl;
+  const isLoginRoute = pathname === LOGIN_PATH;
+  const isApiRoute = pathname.startsWith("/api/");
+
+  if (!isActiveStaff) {
+    if (isApiRoute) {
+      const unauthorizedResponse = NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+      copyCookies(supabaseResponse, unauthorizedResponse);
+      return unauthorizedResponse;
+    }
+
+    if (!isLoginRoute) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = LOGIN_PATH;
+      redirectUrl.search = "";
+      const redirectResponse = NextResponse.redirect(redirectUrl);
+      copyCookies(supabaseResponse, redirectResponse);
+      return redirectResponse;
+    }
+
+    return supabaseResponse;
+  }
+
+  if (isLoginRoute || pathname === "/") {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = DEFAULT_AUTHENTICATED_PATH;
+    redirectUrl.search = "";
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    copyCookies(supabaseResponse, redirectResponse);
+    return redirectResponse;
+  }
+
+  return supabaseResponse;
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
+};
