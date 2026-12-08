@@ -1,6 +1,7 @@
 import { AlertTriangle, Building2, CheckCircle2, Clock, Users } from "lucide-react";
 import { ExportStatusButton } from "@/components/dashboard/export-status-button";
 import { PlacementCharts } from "@/components/dashboard/placement-charts";
+import { RecruitmentOverviewPanel } from "@/components/dashboard/recruitment-overview-panel";
 import { SectionSummaryTable } from "@/components/dashboard/section-summary-table";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
@@ -15,6 +16,11 @@ import {
   type PlacementPercentageData,
   type SectionSummaryResult,
 } from "@/services/dashboard.service";
+import { listDomains } from "@/services/domain.service";
+import {
+  getRecruitmentDashboardStats,
+  listRecruitmentDrives,
+} from "@/services/recruitment.service";
 
 const EMPTY_OVERVIEW: PlacementOverviewData = {
   totalStudents: 0,
@@ -55,13 +61,30 @@ export default async function DashboardPage() {
   const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
   const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
 
-  const [summary, overview, percentageData] = activeBatch
+  const [summary, overview, percentageData, recruitmentStats, drives, domains] = activeBatch
     ? await Promise.all([
         getSectionSummary(activeBatch.id),
         getOverview(activeBatch.id),
         getPercentage(activeBatch.id),
+        getRecruitmentDashboardStats(activeBatch.id),
+        listRecruitmentDrives(activeBatch.id),
+        listDomains(activeBatch.id),
       ])
-    : [EMPTY_SUMMARY, EMPTY_OVERVIEW, EMPTY_PERCENTAGE];
+    : [
+        EMPTY_SUMMARY,
+        EMPTY_OVERVIEW,
+        EMPTY_PERCENTAGE,
+        {
+          activeDrivesCount: 0,
+          totalApplications: 0,
+          uniqueStudentsInRecruitment: 0,
+          totalEliminations: 0,
+          roundWiseSelections: [],
+          companyWiseFinalSelections: [],
+        },
+        [],
+        [],
+      ];
 
   return (
     <div className="space-y-6">
@@ -126,6 +149,12 @@ export default async function DashboardPage() {
       />
 
       <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
+
+      <RecruitmentOverviewPanel
+        stats={recruitmentStats}
+        drives={drives}
+        domains={domains}
+      />
     </div>
   );
 }

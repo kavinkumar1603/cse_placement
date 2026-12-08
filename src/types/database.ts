@@ -84,6 +84,7 @@ export interface Database {
           personal_email: string | null;
           address: string | null;
           aspirations: string | null;
+          skills: string[];
           created_at: string;
           updated_at: string;
         };
@@ -104,6 +105,7 @@ export interface Database {
           personal_email?: string | null;
           address?: string | null;
           aspirations?: string | null;
+          skills?: string[];
           created_at?: string;
           updated_at?: string;
         };
@@ -124,6 +126,7 @@ export interface Database {
           personal_email?: string | null;
           address?: string | null;
           aspirations?: string | null;
+          skills?: string[];
           created_at?: string;
           updated_at?: string;
         };
@@ -510,6 +513,297 @@ export interface Database {
         };
         Relationships: [];
       };
+      domains: {
+        Row: {
+          id: string;
+          name: string;
+          description: string | null;
+          is_active: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          description?: string | null;
+          is_active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          description?: string | null;
+          is_active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      student_domains: {
+        Row: {
+          id: string;
+          student_id: string;
+          domain_id: string;
+          assigned_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          student_id: string;
+          domain_id: string;
+          assigned_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          student_id?: string;
+          domain_id?: string;
+          assigned_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      recruitment_drives: {
+        Row: {
+          id: string;
+          company_id: string;
+          batch_id: string;
+          title: string;
+          job_role: string;
+          package_amount: number | null;
+          package_unit: string;
+          package_raw: string | null;
+          drive_date: string | null;
+          status: "upcoming" | "active" | "completed" | "cancelled";
+          domain_match_mode: "ANY" | "ALL";
+          min_cgpa: number | null;
+          max_arrears: number | null;
+          allowed_sections: string[];
+          description: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          company_id: string;
+          batch_id: string;
+          title: string;
+          job_role: string;
+          package_amount?: number | null;
+          package_unit?: string;
+          package_raw?: string | null;
+          drive_date?: string | null;
+          status?: "upcoming" | "active" | "completed" | "cancelled";
+          domain_match_mode?: "ANY" | "ALL";
+          min_cgpa?: number | null;
+          max_arrears?: number | null;
+          allowed_sections?: string[];
+          description?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          company_id?: string;
+          batch_id?: string;
+          title?: string;
+          job_role?: string;
+          package_amount?: number | null;
+          package_unit?: string;
+          package_raw?: string | null;
+          drive_date?: string | null;
+          status?: "upcoming" | "active" | "completed" | "cancelled";
+          domain_match_mode?: "ANY" | "ALL";
+          min_cgpa?: number | null;
+          max_arrears?: number | null;
+          allowed_sections?: string[];
+          description?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      drive_required_domains: {
+        Row: {
+          id: string;
+          drive_id: string;
+          domain_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          drive_id: string;
+          domain_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          drive_id?: string;
+          domain_id?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      recruitment_rounds: {
+        Row: {
+          id: string;
+          drive_id: string;
+          name: string;
+          round_order: number;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          drive_id: string;
+          name: string;
+          round_order: number;
+          description?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          drive_id?: string;
+          name?: string;
+          round_order?: number;
+          description?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      drive_applications: {
+        Row: {
+          id: string;
+          drive_id: string;
+          student_id: string;
+          current_round_id: string | null;
+          current_result:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          eliminated_round_id: string | null;
+          eliminated_at: string | null;
+          selected_at: string | null;
+          remarks: string | null;
+          added_by: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          drive_id: string;
+          student_id: string;
+          current_round_id?: string | null;
+          current_result?:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          eliminated_round_id?: string | null;
+          eliminated_at?: string | null;
+          selected_at?: string | null;
+          remarks?: string | null;
+          added_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          drive_id?: string;
+          student_id?: string;
+          current_round_id?: string | null;
+          current_result?:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          eliminated_round_id?: string | null;
+          eliminated_at?: string | null;
+          selected_at?: string | null;
+          remarks?: string | null;
+          added_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      round_results_history: {
+        Row: {
+          id: string;
+          application_id: string;
+          round_id: string;
+          result:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          remarks: string | null;
+          recorded_by: string | null;
+          recorded_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          application_id: string;
+          round_id: string;
+          result:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          remarks?: string | null;
+          recorded_by?: string | null;
+          recorded_at?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          application_id?: string;
+          round_id?: string;
+          result?:
+            | "PENDING"
+            | "SHORTLISTED"
+            | "CLEARED"
+            | "ELIMINATED"
+            | "ON_HOLD"
+            | "WITHDRAWN"
+            | "FINALLY_SELECTED";
+          remarks?: string | null;
+          recorded_by?: string | null;
+          recorded_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       placement_section_summary: {
@@ -603,6 +897,31 @@ export interface Database {
           p_actor_id: string;
         };
         Returns: string;
+      };
+      update_drive_round_results: {
+        Args: {
+          p_drive_id: string;
+          p_application_ids: string[];
+          p_round_id: string;
+          p_result: string;
+          p_remarks?: string | null;
+          p_advance_to_next?: boolean;
+          p_actor_id?: string | null;
+        };
+        Returns: Json;
+      };
+      delete_recruitment_round: {
+        Args: {
+          p_round_id: string;
+        };
+        Returns: undefined;
+      };
+      reorder_recruitment_rounds: {
+        Args: {
+          p_drive_id: string;
+          p_round_ids: string[];
+        };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

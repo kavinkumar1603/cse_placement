@@ -7,9 +7,11 @@ import {
   BriefcaseBusiness,
   FileSpreadsheet,
   GraduationCap,
+  Layers,
   LayoutDashboard,
   Settings,
   ShieldCheck,
+  Target,
   Users,
   UserX,
   type LucideIcon,
@@ -37,6 +39,8 @@ interface NavItem {
 
 const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "STATUS - Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Recruitment Drives", href: "/recruitment", icon: Target },
+  { label: "Domains & Skills", href: "/domains", icon: Layers },
   { label: "STATISTICS", href: "/statistics", icon: BarChart3 },
   { label: "PLACED", href: "/placed", icon: BriefcaseBusiness },
   { label: "NON_PLACED", href: "/non-placed", icon: Users },

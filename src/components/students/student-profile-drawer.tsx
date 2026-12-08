@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { format } from "date-fns";
-import { ArrowRight, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   deleteStudentAction,
   getStudentDetailAction,
 } from "@/app/(dashboard)/non-placed/actions";
+import { getStudentRecruitmentHistoryAction } from "@/app/(dashboard)/recruitment/actions";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { STATUS_META, type PlacementStatus } from "@/constants";
+import { ROUND_RESULT_META, STATUS_META, type PlacementStatus } from "@/constants";
+import type { StudentRecruitmentHistorySummary } from "@/services/recruitment.service";
 import type { StudentDetail, StudentListItem } from "@/services/student.service";
 
 interface StudentProfileDrawerProps {
@@ -49,6 +51,9 @@ export function StudentProfileDrawer({
   onChangeStatus,
 }: StudentProfileDrawerProps) {
   const [detail, setDetail] = useState<StudentDetail | null>(null);
+  const [recruitmentHistory, setRecruitmentHistory] =
+    useState<StudentRecruitmentHistorySummary | null>(null);
+  const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [isDeleting, startDelete] = useTransition();
@@ -60,9 +65,14 @@ export function StudentProfileDrawer({
     let active = true;
     const load = async () => {
       setLoading(true);
-      const result = await getStudentDetailAction(student.id);
+      setExpandedAppId(null);
+      const [result, histResult] = await Promise.all([
+        getStudentDetailAction(student.id),
+        getStudentRecruitmentHistoryAction(student.id),
+      ]);
       if (active) {
         setDetail(result.data ?? null);
+        setRecruitmentHistory(histResult.data ?? null);
         setLoading(false);
       }
     };
@@ -207,6 +217,145 @@ export function StudentProfileDrawer({
                 <DetailRow label="Arrear Status" value={detail?.arrearStatus} />
                 <DetailRow label="Standing Arrears" value={detail?.standingArrears ?? 0} />
                 <DetailRow label="History of Arrear" value={detail?.historyOfArrear ?? 0} />
+              </section>
+
+              <Separator />
+
+              <section className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Company Participation History
+                </h3>
+                {!recruitmentHistory || recruitmentHistory.totalCompaniesAttended === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No company recruitment drives attended yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-5 gap-2 rounded-xl bg-muted/40 p-2.5 text-center">
+                      <div>
+                        <div className="text-sm font-bold tabular-nums">
+                          {recruitmentHistory.totalCompaniesAttended}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">Companies</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-sky-600 tabular-nums">
+                          {recruitmentHistory.inProgressCount}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">In Progress</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-rose-600 tabular-nums">
+                          {recruitmentHistory.eliminatedCount}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">Eliminated</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-emerald-600 tabular-nums">
+                          {recruitmentHistory.finalSelectionsCount}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">Selected</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold tabular-nums">
+                          {recruitmentHistory.totalRoundsAttended}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">Rounds</div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {recruitmentHistory.participations.map((p) => {
+                        const isExpanded = expandedAppId === p.applicationId;
+                        const resultMeta = ROUND_RESULT_META[p.finalResult];
+                        return (
+                          <div
+                            key={p.applicationId}
+                            className="rounded-xl border bg-white p-3 text-xs"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="text-sm font-semibold">{p.companyName}</div>
+                                <div className="text-muted-foreground">
+                                  {p.jobRole} • {p.packageDisplay} • {p.roundsAttended}{" "}
+                                  {p.roundsAttended === 1 ? "round" : "rounds"}
+                                </div>
+                                {p.eliminatedRoundName && (
+                                  <div className="mt-0.5 text-rose-600">
+                                    Eliminated at: {p.eliminatedRoundName}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="outline" className={resultMeta.badgeClassName}>
+                                  {resultMeta.label}
+                                </Badge>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  onClick={() =>
+                                    setExpandedAppId(isExpanded ? null : p.applicationId)
+                                  }
+                                  title="Toggle detailed recruitment history"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+
+                            {isExpanded && (
+                              <div className="mt-3 space-y-2 border-t pt-2.5">
+                                <div className="grid grid-cols-2 gap-1 text-[11px] text-muted-foreground">
+                                  <span>Drive: {p.driveTitle}</span>
+                                  <span>
+                                    Added: {format(new Date(p.addedAt), "dd MMM yyyy")}
+                                  </span>
+                                  <span>
+                                    Updated: {format(new Date(p.updatedAt), "dd MMM yyyy, HH:mm")}
+                                  </span>
+                                  {p.selectedAt && (
+                                    <span className="font-semibold text-emerald-600">
+                                      Selected: {format(new Date(p.selectedAt), "dd MMM yyyy")}
+                                    </span>
+                                  )}
+                                </div>
+                                {p.remarks && (
+                                  <div className="rounded-lg bg-muted/40 px-2.5 py-1.5 text-[11px]">
+                                    <strong>Remarks:</strong> {p.remarks}
+                                  </div>
+                                )}
+                                <div className="space-y-1">
+                                  {p.roundHistory.map((rh) => (
+                                    <div
+                                      key={rh.id}
+                                      className="flex items-center justify-between rounded-lg bg-[#f8f9fc] px-2.5 py-1.5"
+                                    >
+                                      <span>
+                                        Round {rh.roundOrder}: {rh.roundName}
+                                      </span>
+                                      <Badge
+                                        variant="outline"
+                                        className={ROUND_RESULT_META[rh.result].badgeClassName}
+                                      >
+                                        {ROUND_RESULT_META[rh.result].label}
+                                      </Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </section>
 
               <Separator />

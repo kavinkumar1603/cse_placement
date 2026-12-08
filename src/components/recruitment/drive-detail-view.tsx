@@ -1,0 +1,1290 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { format } from "date-fns";
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  addRoundAction,
+  addStudentsToDriveAction,
+  deleteRoundAction,
+  findEligibleStudentsForDriveAction,
+  reorderRoundsAction,
+  updateRoundAction,
+  updateRoundResultsAction,
+} from "@/app/(dashboard)/recruitment/actions";
+import { DriveFormDialog } from "@/components/recruitment/drive-form-dialog";
+import { StatusBadge } from "@/components/placement/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  PLACEMENT_STATUSES,
+  ROUND_RESULTS,
+  ROUND_RESULT_META,
+  SECTIONS,
+  type DomainMatchMode,
+  type PlacementStatus,
+  type RoundResult,
+  type Section,
+} from "@/constants";
+import type { DomainItem, StudentDomainRow } from "@/services/domain.service";
+import type { DriveReportPreviewData } from "@/services/drive-export.service";
+import type {
+  DriveApplicationRow,
+  RecruitmentDriveDetail,
+  RecruitmentRoundItem,
+} from "@/services/recruitment.service";
+
+interface DriveDetailViewProps {
+  drive: RecruitmentDriveDetail;
+  domains: DomainItem[];
+  companies: Array<{ id: string; name: string }>;
+  initialMatchingStudents: StudentDomainRow[];
+}
+
+export function DriveDetailView({
+  drive,
+  domains,
+  companies,
+  initialMatchingStudents,
+}: DriveDetailViewProps) {
+  const router = useRouter();
+  const [editDriveOpen, setEditDriveOpen] = useState(false);
+
+  // Tab 1: Applicants & Round Results
+  const [selectedAppIds, setSelectedAppIds] = useState<string[]>([]);
+  const [targetRoundId, setTargetRoundId] = useState<string>(drive.rounds[0]?.id ?? "");
+  const [targetResult, setTargetResult] = useState<RoundResult>("SHORTLISTED");
+  const [resultRemarks, setResultRemarks] = useState("");
+  const [advanceToNext, setAdvanceToNext] = useState(true);
+  const [isUpdatingResults, startUpdateResults] = useTransition();
+  const [journeyApp, setJourneyApp] = useState<DriveApplicationRow | null>(null);
+
+  // Tab 2: Eligible Students & Domain Matching
+  const [filterDomainIds, setFilterDomainIds] = useState<string[]>(
+    drive.requiredDomains.map((d) => d.id)
+  );
+  const [matchMode, setMatchMode] = useState<DomainMatchMode>(drive.domainMatchMode);
+  const [filterSection, setFilterSection] = useState<Section | "ALL">("ALL");
+  const [filterMinCgpa, setFilterMinCgpa] = useState(
+    drive.minCgpa !== null ? String(drive.minCgpa) : ""
+  );
+  const [filterMaxArrears, setFilterMaxArrears] = useState(
+    drive.maxArrears !== null ? String(drive.maxArrears) : ""
+  );
+  const [filterSkills, setFilterSkills] = useState("");
+  const [filterStatuses, setFilterStatuses] = useState<PlacementStatus[]>([
+    "non_placed",
+    "interested",
+  ]);
+  const [matchingStudents, setMatchingStudents] = useState<StudentDomainRow[]>(
+    initialMatchingStudents
+  );
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [isSearchingStudents, startSearchStudents] = useTransition();
+  const [isAddingStudents, startAddStudents] = useTransition();
+
+  // Tab 3: Rounds Config
+  const [newRoundName, setNewRoundName] = useState("");
+  const [newRoundDesc, setNewRoundDesc] = useState("");
+  const [editingRound, setEditingRound] = useState<RecruitmentRoundItem | null>(null);
+  const [editRoundName, setEditRoundName] = useState("");
+  const [editRoundDesc, setEditRoundDesc] = useState("");
+  const [isRoundPending, startRoundTransition] = useTransition();
+
+  // Tab 4: Excel Report & Preview
+  const [includeOfficialEmail, setIncludeOfficialEmail] = useState(false);
+  const [includePersonalEmail, setIncludePersonalEmail] = useState(false);
+  const [includeMobileNo, setIncludeMobileNo] = useState(false);
+  const [exportSelectedOnly, setExportSelectedOnly] = useState(false);
+  const [reportPreview, setReportPreview] = useState<DriveReportPreviewData | null>(null);
+  const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+
+  const existingApplicantStudentIds = new Set(drive.applications.map((a) => a.studentId));
+
+  const handleBulkOrSingleUpdate = (appIds: string[]) => {
+    if (appIds.length === 0) {
+      toast.error("Select at least one applicant.");
+      return;
+    }
+    if (!targetRoundId) {
+      toast.error("Select a recruitment round.");
+      return;
+    }
+    startUpdateResults(async () => {
+      const res = await updateRoundResultsAction({
+        driveId: drive.id,
+        applicationIds: appIds,
+        roundId: targetRoundId,
+        result: targetResult,
+        remarks: resultRemarks,
+        advanceToNext,
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to update round results.");
+        return;
+      }
+      toast.success(
+        `Updated ${res.data?.updated ?? 0} applicant(s)${
+          res.data?.finallySelected
+            ? ` (${res.data.finallySelected} marked PLACED)`
+            : ""
+        }.`
+      );
+      setSelectedAppIds([]);
+      setResultRemarks("");
+      router.refresh();
+    });
+  };
+
+  const runStudentFilter = (
+    nextDomains = filterDomainIds,
+    nextMode = matchMode,
+    nextSection = filterSection,
+    nextStatuses = filterStatuses
+  ) => {
+    startSearchStudents(async () => {
+      const parsedCgpa = filterMinCgpa.trim() ? Number(filterMinCgpa) : undefined;
+      const parsedArrears = filterMaxArrears.trim()
+        ? Number.parseInt(filterMaxArrears, 10)
+        : undefined;
+      const skills = filterSkills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await findEligibleStudentsForDriveAction({
+        domainIds: nextDomains,
+        matchMode: nextMode,
+        section: nextSection,
+        minCgpa: parsedCgpa !== undefined && !Number.isNaN(parsedCgpa) ? parsedCgpa : undefined,
+        maxArrears:
+          parsedArrears !== undefined && !Number.isNaN(parsedArrears)
+            ? parsedArrears
+            : undefined,
+        skills,
+        statuses: nextStatuses,
+      });
+      if (res.success && res.data) {
+        setMatchingStudents(res.data);
+      } else if (res.error) {
+        toast.error(res.error);
+      }
+    });
+  };
+
+  const handleAddSelectedStudents = () => {
+    if (selectedStudentIds.length === 0) {
+      toast.error("Select at least one student.");
+      return;
+    }
+    const allowPlaced = filterStatuses.includes("placed");
+    startAddStudents(async () => {
+      const res = await addStudentsToDriveAction({
+        driveId: drive.id,
+        studentIds: selectedStudentIds,
+        allowPlaced,
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to add students.");
+        return;
+      }
+      toast.success(
+        `Added ${res.data?.addedCount ?? 0} student(s) to drive.${
+          res.data?.skippedCount ? ` (${res.data.skippedCount} skipped)` : ""
+        }`
+      );
+      setSelectedStudentIds([]);
+      router.refresh();
+    });
+  };
+
+  const handleAddRound = () => {
+    if (!newRoundName.trim()) {
+      toast.error("Round name is required.");
+      return;
+    }
+    startRoundTransition(async () => {
+      const res = await addRoundAction(drive.id, {
+        name: newRoundName.trim(),
+        description: newRoundDesc.trim(),
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to add round.");
+        return;
+      }
+      setNewRoundName("");
+      setNewRoundDesc("");
+      toast.success("Round added.");
+      router.refresh();
+    });
+  };
+
+  const handleSaveRoundEdit = () => {
+    if (!editingRound || !editRoundName.trim()) return;
+    startRoundTransition(async () => {
+      const res = await updateRoundAction(drive.id, editingRound.id, {
+        name: editRoundName.trim(),
+        description: editRoundDesc.trim(),
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to update round.");
+        return;
+      }
+      setEditingRound(null);
+      toast.success("Round updated.");
+      router.refresh();
+    });
+  };
+
+  const handleDeleteRound = (roundId: string) => {
+    startRoundTransition(async () => {
+      const res = await deleteRoundAction(drive.id, roundId);
+      if (!res.success) {
+        toast.error(res.error ?? "Cannot delete round.");
+        return;
+      }
+      toast.success("Round deleted.");
+      router.refresh();
+    });
+  };
+
+  const handleMoveRound = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= drive.rounds.length) return;
+    const reordered = [...drive.rounds];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIdx, 0, moved);
+    startRoundTransition(async () => {
+      const res = await reorderRoundsAction(
+        drive.id,
+        reordered.map((r) => r.id)
+      );
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to reorder rounds.");
+        return;
+      }
+      toast.success("Rounds reordered.");
+      router.refresh();
+    });
+  };
+
+  const buildReportBody = (previewOnly: boolean) => {
+    const parsedCgpa = filterMinCgpa.trim() ? Number(filterMinCgpa) : undefined;
+    const parsedArrears = filterMaxArrears.trim()
+      ? Number.parseInt(filterMaxArrears, 10)
+      : undefined;
+    const skills = filterSkills
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    return {
+      driveId: drive.id,
+      domainIds: filterDomainIds,
+      matchMode,
+      section: filterSection,
+      minCgpa: parsedCgpa !== undefined && !Number.isNaN(parsedCgpa) ? parsedCgpa : undefined,
+      maxArrears:
+        parsedArrears !== undefined && !Number.isNaN(parsedArrears)
+          ? parsedArrears
+          : undefined,
+      skills,
+      statuses: filterStatuses,
+      selectedStudentIds: exportSelectedOnly ? selectedStudentIds : undefined,
+      includeContacts: {
+        officialEmail: includeOfficialEmail,
+        personalEmail: includePersonalEmail,
+        mobileNo: includeMobileNo,
+      },
+      previewOnly,
+    };
+  };
+
+  const handlePreviewReport = async () => {
+    setIsGeneratingReport(true);
+    try {
+      const res = await fetch("/api/exports/drive-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildReportBody(true)),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error ?? "Failed to preview report.");
+        return;
+      }
+      setReportPreview(json.preview);
+    } catch {
+      toast.error("Network error while generating preview.");
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
+  const handleDownloadReport = async () => {
+    setIsGeneratingReport(true);
+    try {
+      const res = await fetch("/api/exports/drive-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildReportBody(false)),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        toast.error(json.error ?? "Failed to export Excel report.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      a.download = match?.[1] ?? "company_drive_report.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Excel report downloaded.");
+    } catch {
+      toast.error("Failed to download Excel report.");
+    } finally {
+      setIsGeneratingReport(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Drive Header Summary */}
+      <Card className="rounded-2xl border border-border bg-white shadow-xs">
+        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-xl font-bold">{drive.companyName}</CardTitle>
+              <Badge variant="secondary" className="rounded-full capitalize">
+                {drive.status}
+              </Badge>
+              <Badge variant="outline" className="rounded-full">
+                Domain Mode: {drive.domainMatchMode}
+              </Badge>
+            </div>
+            <CardDescription className="text-sm">
+              {drive.title} • Role: <strong>{drive.jobRole}</strong> • Package:{" "}
+              <strong>
+                {drive.packageAmount !== null
+                  ? `${drive.packageAmount} ${drive.packageUnit}`
+                  : drive.packageRaw ?? "—"}
+              </strong>
+            </CardDescription>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {drive.requiredDomains.map((d) => (
+                <Badge
+                  key={d.id}
+                  variant="secondary"
+                  className="rounded-full bg-[#7367f0]/10 text-xs text-[#7367f0]"
+                >
+                  {d.name}
+                </Badge>
+              ))}
+            </div>
+          </div>
+
+          <Button variant="outline" size="sm" onClick={() => setEditDriveOpen(true)}>
+            <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            Edit Drive
+          </Button>
+        </CardHeader>
+
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f8f9fc] p-4 sm:grid-cols-5">
+            <div>
+              <div className="text-xs text-muted-foreground">Rounds</div>
+              <div className="text-lg font-bold">{drive.roundsCount}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Applicants</div>
+              <div className="text-lg font-bold">{drive.applicantsCount}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">In Progress</div>
+              <div className="text-lg font-bold text-sky-600">{drive.inProgressCount}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Selected</div>
+              <div className="text-lg font-bold text-emerald-600">{drive.selectedCount}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Eliminated</div>
+              <div className="text-lg font-bold text-rose-600">{drive.eliminatedCount}</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Tabs defaultValue="applicants" className="space-y-4">
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="applicants">
+            Applicants & Results ({drive.applicantsCount})
+          </TabsTrigger>
+          <TabsTrigger value="eligible">
+            Add Eligible Students ({matchingStudents.length})
+          </TabsTrigger>
+          <TabsTrigger value="rounds">
+            Configure Rounds ({drive.roundsCount})
+          </TabsTrigger>
+          <TabsTrigger value="report">Excel Report & Preview</TabsTrigger>
+        </TabsList>
+
+        {/* TAB 1: APPLICANTS & ROUND RESULTS */}
+        <TabsContent value="applicants" className="space-y-4">
+          <Card className="rounded-2xl border border-border bg-white shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-base font-bold">
+                Round-wise Result Management
+              </CardTitle>
+              <CardDescription>
+                Select one or more applicants below to update their round result individually or in bulk. Selecting FINALLY_SELECTED automatically creates a placement offer and marks the student PLACED.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="space-y-1">
+                  <Label className="text-xs">Target Round</Label>
+                  <Select value={targetRoundId} onValueChange={(v) => setTargetRoundId(v ?? "")}>
+                    <SelectTrigger className="bg-white">
+                      <SelectValue placeholder="Select round" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {drive.rounds.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.roundOrder}. {r.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Result Status</Label>
+                  <Select
+                    value={targetResult}
+                    onValueChange={(v) => setTargetResult((v ?? "PENDING") as RoundResult)}
+                  >
+                    <SelectTrigger className="bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROUND_RESULTS.map((res) => (
+                        <SelectItem key={res} value={res}>
+                          {ROUND_RESULT_META[res].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1 lg:col-span-2">
+                  <Label className="text-xs">Remarks (optional)</Label>
+                  <Input
+                    value={resultRemarks}
+                    onChange={(e) => setResultRemarks(e.target.value)}
+                    placeholder="Feedback, elimination note, or offer note..."
+                    className="bg-white"
+                  />
+                </div>
+
+                <div className="flex flex-col justify-end gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
+                    <Checkbox
+                      checked={advanceToNext}
+                      onCheckedChange={(c) => setAdvanceToNext(c === true)}
+                    />
+                    <span>Advance CLEARED to next round</span>
+                  </label>
+                  <Button
+                    size="sm"
+                    disabled={isUpdatingResults || selectedAppIds.length === 0}
+                    onClick={() => handleBulkOrSingleUpdate(selectedAppIds)}
+                    className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+                  >
+                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    Update Selected ({selectedAppIds.length})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <Table>
+                  <TableHeader className="bg-[#f8f9fc]">
+                    <TableRow>
+                      <TableHead className="w-10">
+                        <Checkbox
+                          checked={
+                            drive.applications.length > 0 &&
+                            selectedAppIds.length === drive.applications.length
+                          }
+                          onCheckedChange={(c) =>
+                            setSelectedAppIds(
+                              c === true ? drive.applications.map((a) => a.id) : []
+                            )
+                          }
+                        />
+                      </TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Register No</TableHead>
+                      <TableHead>Roll No</TableHead>
+                      <TableHead>Sec</TableHead>
+                      <TableHead className="text-right">CGPA</TableHead>
+                      <TableHead>Current Round</TableHead>
+                      <TableHead>Current Result</TableHead>
+                      <TableHead>Remarks</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {drive.applications.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                          No students added to this drive yet. Use the &quot;Add Eligible Students&quot; tab.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      drive.applications.map((app) => {
+                        const checked = selectedAppIds.includes(app.id);
+                        const meta = ROUND_RESULT_META[app.currentResult];
+                        return (
+                          <TableRow key={app.id} className="hover:bg-[#fafbfe]">
+                            <TableCell>
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={(c) =>
+                                  setSelectedAppIds((prev) =>
+                                    c === true
+                                      ? [...prev, app.id]
+                                      : prev.filter((id) => id !== app.id)
+                                  )
+                                }
+                              />
+                            </TableCell>
+                            <TableCell className="font-medium">{app.studentName}</TableCell>
+                            <TableCell className="font-mono text-xs">{app.registerNo}</TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {app.rollNo ?? "—"}
+                            </TableCell>
+                            <TableCell>{app.section}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {app.cgpa !== null ? app.cgpa.toFixed(2) : "—"}
+                            </TableCell>
+                            <TableCell className="text-xs font-medium">
+                              {app.currentRoundName
+                                ? `${app.currentRoundOrder}. ${app.currentRoundName}`
+                                : "—"}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={meta.badgeClassName}>
+                                {meta.label}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="max-w-44 truncate text-xs text-muted-foreground">
+                              {app.remarks ?? "—"}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isUpdatingResults}
+                                  onClick={() => handleBulkOrSingleUpdate([app.id])}
+                                  title="Apply selected round & result to this student"
+                                >
+                                  Apply
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setJourneyApp(app)}
+                                >
+                                  <Eye className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                  Journey
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 2: ADD ELIGIBLE STUDENTS */}
+        <TabsContent value="eligible" className="space-y-4">
+          <Card className="rounded-2xl border border-border bg-white shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-base font-bold">
+                Domain & Eligibility Student Matcher
+              </CardTitle>
+              <CardDescription>
+                Filter students by multiple required domains (ANY or ALL) and eligibility criteria. Already-placed students are excluded by default.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-3 rounded-xl border bg-[#f8f9fc] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold">Required Domains</Label>
+                  <Select
+                    value={matchMode}
+                    onValueChange={(v) => {
+                      const mode = (v ?? "ANY") as DomainMatchMode;
+                      setMatchMode(mode);
+                      runStudentFilter(filterDomainIds, mode, filterSection, filterStatuses);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-36 bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ANY">Match ANY</SelectItem>
+                      <SelectItem value="ALL">Match ALL</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {domains.map((dom) => {
+                    const active = filterDomainIds.includes(dom.id);
+                    return (
+                      <button
+                        key={dom.id}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? filterDomainIds.filter((id) => id !== dom.id)
+                            : [...filterDomainIds, dom.id];
+                          setFilterDomainIds(next);
+                          runStudentFilter(next, matchMode, filterSection, filterStatuses);
+                        }}
+                        className={`rounded-xl border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-[#111317] bg-[#111317] text-white"
+                            : "border-border bg-white text-foreground hover:bg-muted"
+                        }`}
+                      >
+                        {dom.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-5">
+                  <div>
+                    <Label className="text-xs">Section</Label>
+                    <Select
+                      value={filterSection}
+                      onValueChange={(v) => {
+                        const sec = (v ?? "ALL") as Section | "ALL";
+                        setFilterSection(sec);
+                        runStudentFilter(filterDomainIds, matchMode, sec, filterStatuses);
+                      }}
+                    >
+                      <SelectTrigger className="mt-1 bg-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Sections</SelectItem>
+                        {SECTIONS.map((s) => (
+                          <SelectItem key={s} value={s}>
+                            Section {s}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">Min CGPA</Label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      value={filterMinCgpa}
+                      onChange={(e) => setFilterMinCgpa(e.target.value)}
+                      placeholder="7.0"
+                      className="mt-1 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">Max Standing Arrears</Label>
+                    <Input
+                      type="number"
+                      value={filterMaxArrears}
+                      onChange={(e) => setFilterMaxArrears(e.target.value)}
+                      placeholder="0"
+                      className="mt-1 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <Label className="text-xs">Skills (comma-separated)</Label>
+                    <Input
+                      value={filterSkills}
+                      onChange={(e) => setFilterSkills(e.target.value)}
+                      placeholder="React, Java"
+                      className="mt-1 bg-white"
+                    />
+                  </div>
+
+                  <div className="flex items-end gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => runStudentFilter()}
+                      disabled={isSearchingStudents}
+                      className="w-full bg-white"
+                    >
+                      <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      {isSearchingStudents ? "Filtering..." : "Apply Filters"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Overall Status:
+                  </span>
+                  {PLACEMENT_STATUSES.map((st) => (
+                    <label key={st} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <Checkbox
+                        checked={filterStatuses.includes(st)}
+                        onCheckedChange={(c) => {
+                          const next =
+                            c === true
+                              ? Array.from(new Set([...filterStatuses, st]))
+                              : filterStatuses.filter((x) => x !== st);
+                          setFilterStatuses(next);
+                          runStudentFilter(filterDomainIds, matchMode, filterSection, next);
+                        }}
+                      />
+                      <span className="capitalize">{st.replace("_", " ")}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">
+                  {matchingStudents.length} matching student(s) found
+                </span>
+                <Button
+                  size="sm"
+                  disabled={isAddingStudents || selectedStudentIds.length === 0}
+                  onClick={handleAddSelectedStudents}
+                  className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+                >
+                  <UserPlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Add Selected to Drive ({selectedStudentIds.length})
+                </Button>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <Table>
+                  <TableHeader className="bg-[#f8f9fc]">
+                    <TableRow>
+                      <TableHead className="w-10">
+                        <Checkbox
+                          checked={
+                            matchingStudents.length > 0 &&
+                            selectedStudentIds.length ===
+                              matchingStudents.filter(
+                                (s) => !existingApplicantStudentIds.has(s.id)
+                              ).length
+                          }
+                          onCheckedChange={(c) => {
+                            if (c === true) {
+                              setSelectedStudentIds(
+                                matchingStudents
+                                  .filter((s) => !existingApplicantStudentIds.has(s.id))
+                                  .map((s) => s.id)
+                              );
+                            } else {
+                              setSelectedStudentIds([]);
+                            }
+                          }}
+                        />
+                      </TableHead>
+                      <TableHead>Register No</TableHead>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Sec</TableHead>
+                      <TableHead className="text-right">CGPA</TableHead>
+                      <TableHead className="text-right">Arrears</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Domains</TableHead>
+                      <TableHead>Drive State</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {matchingStudents.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                          No students match the selected domain and eligibility filters.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      matchingStudents.map((st) => {
+                        const alreadyInDrive = existingApplicantStudentIds.has(st.id);
+                        return (
+                          <TableRow key={st.id}>
+                            <TableCell>
+                              <Checkbox
+                                disabled={alreadyInDrive}
+                                checked={selectedStudentIds.includes(st.id)}
+                                onCheckedChange={(c) =>
+                                  setSelectedStudentIds((prev) =>
+                                    c === true
+                                      ? [...prev, st.id]
+                                      : prev.filter((id) => id !== st.id)
+                                  )
+                                }
+                              />
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">{st.registerNo}</TableCell>
+                            <TableCell className="font-medium">{st.name}</TableCell>
+                            <TableCell>{st.section}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {st.cgpa !== null ? st.cgpa.toFixed(2) : "—"}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {st.standingArrears}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge status={st.status} />
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex max-w-xs flex-wrap gap-1">
+                                {st.domains.map((d) => (
+                                  <Badge key={d.id} variant="secondary" className="text-[11px]">
+                                    {d.name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {alreadyInDrive ? (
+                                <Badge variant="outline" className="text-[11px]">
+                                  Already in Drive
+                                </Badge>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">Eligible</span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 3: CONFIGURE ROUNDS */}
+        <TabsContent value="rounds" className="space-y-4">
+          <Card className="rounded-2xl border border-border bg-white shadow-xs">
+            <CardHeader>
+              <CardTitle className="text-base font-bold">
+                Recruitment Rounds Configuration
+              </CardTitle>
+              <CardDescription>
+                Add, edit, reorder, or delete rounds. Rounds with existing student results cannot be deleted.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-3">
+                <Input
+                  value={newRoundName}
+                  onChange={(e) => setNewRoundName(e.target.value)}
+                  placeholder="New round name (e.g. System Design)"
+                  className="bg-white"
+                />
+                <Input
+                  value={newRoundDesc}
+                  onChange={(e) => setNewRoundDesc(e.target.value)}
+                  placeholder="Optional description"
+                  className="bg-white"
+                />
+                <Button
+                  onClick={handleAddRound}
+                  disabled={isRoundPending}
+                  className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+                >
+                  <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  Add Round
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                {drive.rounds.map((round, index) => (
+                  <div
+                    key={round.id}
+                    className="flex items-center justify-between gap-4 rounded-xl border border-border bg-white p-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#111317] text-xs font-bold text-white">
+                        {round.roundOrder}
+                      </span>
+                      <div>
+                        <div className="text-sm font-semibold">{round.name}</div>
+                        {round.description && (
+                          <div className="text-xs text-muted-foreground">
+                            {round.description}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={index === 0 || isRoundPending}
+                        onClick={() => handleMoveRound(index, -1)}
+                        title="Move up"
+                      >
+                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={index === drive.rounds.length - 1 || isRoundPending}
+                        onClick={() => handleMoveRound(index, 1)}
+                        title="Move down"
+                      >
+                        <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => {
+                          setEditingRound(round);
+                          setEditRoundName(round.name);
+                          setEditRoundDesc(round.description ?? "");
+                        }}
+                        title="Edit round"
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={round.hasDependentResults || isRoundPending}
+                        onClick={() => handleDeleteRound(round.id)}
+                        title={
+                          round.hasDependentResults
+                            ? "Cannot delete: dependent results exist"
+                            : "Delete round"
+                        }
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 4: EXCEL REPORT & PREVIEW */}
+        <TabsContent value="report" className="space-y-4">
+          <Card className="rounded-2xl border border-border bg-white shadow-xs">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base font-bold">
+                <FileSpreadsheet className="h-4 w-4 text-[#7367f0]" aria-hidden="true" />
+                Company-wise Domain Excel Report
+              </CardTitle>
+              <CardDescription>
+                Generate a 3-sheet .xlsx workbook (STUDENT PROFILES, DOMAIN SUMMARY, COMPANY DRIVE DETAILS) using your current domain & eligibility filters.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold">
+                    Approved Contact Details to Include
+                  </Label>
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <Checkbox
+                        checked={includeOfficialEmail}
+                        onCheckedChange={(c) => setIncludeOfficialEmail(c === true)}
+                      />
+                      <span>Official Email</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <Checkbox
+                        checked={includePersonalEmail}
+                        onCheckedChange={(c) => setIncludePersonalEmail(c === true)}
+                      />
+                      <span>Personal Email</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
+                      <Checkbox
+                        checked={includeMobileNo}
+                        onCheckedChange={(c) => setIncludeMobileNo(c === true)}
+                      />
+                      <span>Mobile Number</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold">Student Export Scope</Label>
+                  <label className="flex cursor-pointer items-center gap-2 text-xs">
+                    <Checkbox
+                      checked={exportSelectedOnly}
+                      disabled={selectedStudentIds.length === 0}
+                      onCheckedChange={(c) => setExportSelectedOnly(c === true)}
+                    />
+                    <span>
+                      Export manually selected students only ({selectedStudentIds.length} selected in Tab 2)
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  variant="outline"
+                  onClick={handlePreviewReport}
+                  disabled={isGeneratingReport}
+                >
+                  <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  {isGeneratingReport ? "Loading..." : "Preview Report"}
+                </Button>
+                <Button
+                  onClick={handleDownloadReport}
+                  disabled={isGeneratingReport}
+                  className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+                >
+                  <Download className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  Download .xlsx Report
+                </Button>
+              </div>
+
+              {reportPreview && (
+                <div className="space-y-4 rounded-xl border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <div>
+                      <h4 className="text-sm font-bold">
+                        Preview: {reportPreview.companyName} — {reportPreview.jobRole}
+                      </h4>
+                      <p className="text-xs text-muted-foreground">
+                        Mode: {reportPreview.matchMode} • Criteria: {reportPreview.eligibilitySummary} • Date: {reportPreview.generatedDate}
+                      </p>
+                    </div>
+                    <Badge variant="secondary">
+                      {reportPreview.students.length} matching students
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                    <div className="rounded-lg border p-3">
+                      <div className="mb-2 text-xs font-bold uppercase text-muted-foreground">
+                        Sheet 2: Domain Summary
+                      </div>
+                      {reportPreview.domainSummary.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No domain breakdown.</p>
+                      ) : (
+                        <div className="space-y-1.5 text-xs">
+                          {reportPreview.domainSummary.map((d) => (
+                            <div key={d.domainName} className="flex justify-between">
+                              <span>{d.domainName}</span>
+                              <span className="font-semibold">
+                                {d.matchingCount} matched / {d.selectedCount} selected
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="overflow-x-auto rounded-lg border lg:col-span-2">
+                      <Table>
+                        <TableHeader className="bg-[#f8f9fc]">
+                          <TableRow>
+                            <TableHead className="text-xs">S.No</TableHead>
+                            <TableHead className="text-xs">Reg No</TableHead>
+                            <TableHead className="text-xs">Name</TableHead>
+                            <TableHead className="text-xs">Sec</TableHead>
+                            <TableHead className="text-right text-xs">CGPA</TableHead>
+                            <TableHead className="text-xs">Domains</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {reportPreview.students.slice(0, 15).map((st, idx) => (
+                            <TableRow key={st.id}>
+                              <TableCell className="text-xs">{idx + 1}</TableCell>
+                              <TableCell className="font-mono text-xs">{st.registerNo}</TableCell>
+                              <TableCell className="text-xs font-medium">{st.name}</TableCell>
+                              <TableCell className="text-xs">{st.section}</TableCell>
+                              <TableCell className="text-right text-xs tabular-nums">
+                                {st.cgpa ?? "—"}
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                {st.domains.map((d) => d.name).join(", ") || "—"}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Edit Drive Dialog */}
+      <DriveFormDialog
+        open={editDriveOpen}
+        onOpenChange={setEditDriveOpen}
+        companies={companies}
+        domains={domains}
+        editingDrive={drive}
+        onSaved={() => router.refresh()}
+      />
+
+      {/* Edit Round Dialog */}
+      <Dialog
+        open={Boolean(editingRound)}
+        onOpenChange={(open) => {
+          if (!open) setEditingRound(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Recruitment Round</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <Label>Round Name</Label>
+              <Input
+                value={editRoundName}
+                onChange={(e) => setEditRoundName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Description</Label>
+              <Input
+                value={editRoundDesc}
+                onChange={(e) => setEditRoundDesc(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingRound(null)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSaveRoundEdit} disabled={isRoundPending}>
+              Save Round
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Applicant Round Journey Dialog */}
+      <Dialog
+        open={Boolean(journeyApp)}
+        onOpenChange={(open) => {
+          if (!open) setJourneyApp(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Recruitment Journey — {journeyApp?.studentName}
+            </DialogTitle>
+            <DialogDescription>
+              {journeyApp?.registerNo} • Complete round-by-round history in {drive.companyName}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            {journeyApp?.history.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No round updates recorded yet.</p>
+            ) : (
+              journeyApp?.history.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm"
+                >
+                  <div>
+                    <div className="font-semibold">
+                      Round {h.roundOrder}: {h.roundName}
+                    </div>
+                    {h.remarks && (
+                      <div className="text-xs text-muted-foreground">{h.remarks}</div>
+                    )}
+                    <div className="text-[11px] text-muted-foreground">
+                      {format(new Date(h.recordedAt), "dd MMM yyyy, HH:mm")}
+                    </div>
+                  </div>
+                  <Badge variant="outline" className={ROUND_RESULT_META[h.result].badgeClassName}>
+                    {ROUND_RESULT_META[h.result].label}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

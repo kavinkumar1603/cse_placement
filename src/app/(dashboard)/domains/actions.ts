@@ -1,0 +1,80 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import { requireStaff } from "@/lib/permissions";
+import type {
+  DomainInput,
+  StudentDomainsUpdateInput,
+} from "@/lib/validations/recruitment";
+import { getActiveBatch } from "@/services/batch.service";
+import {
+  createDomain,
+  listDomains,
+  listStudentsWithDomains,
+  updateStudentDomains,
+  type DomainItem,
+  type StudentDomainRow,
+} from "@/services/domain.service";
+
+export interface ActionResult<T = undefined> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+export async function createDomainAction(
+  input: DomainInput
+): Promise<ActionResult<DomainItem>> {
+  const staff = await requireStaff();
+  const result = await createDomain(input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+  revalidatePath("/domains");
+  revalidatePath("/recruitment");
+  revalidatePath("/dashboard");
+  return { success: true, data: result.data };
+}
+
+export async function updateStudentDomainsAction(
+  input: StudentDomainsUpdateInput
+): Promise<ActionResult> {
+  const staff = await requireStaff();
+  const result = await updateStudentDomains(input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+  revalidatePath("/domains");
+  revalidatePath("/non-placed");
+  revalidatePath("/placed");
+  revalidatePath("/recruitment");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function filterStudentsByDomainAction(filters: {
+  domainIds?: string[];
+  matchMode?: DomainMatchMode;
+  section?: Section | "ALL";
+  minCgpa?: number;
+  maxArrears?: number;
+  skills?: string[];
+  statuses?: PlacementStatus[];
+  search?: string;
+}): Promise<ActionResult<StudentDomainRow[]>> {
+  await requireStaff();
+  const activeBatch = await getActiveBatch();
+  if (!activeBatch) {
+    return { success: false, error: "No active batch found." };
+  }
+  const rows = await listStudentsWithDomains(activeBatch.id, filters);
+  return { success: true, data: rows };
+}
+
+export async function listDomainsAction(): Promise<ActionResult<DomainItem[]>> {
+  await requireStaff();
+  const activeBatch = await getActiveBatch();
+  const domains = await listDomains(activeBatch?.id);
+  return { success: true, data: domains };
+}

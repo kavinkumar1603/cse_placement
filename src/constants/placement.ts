@@ -55,3 +55,59 @@ export const ARREAR_STATUSES = [
 export type ArrearStatus = (typeof ARREAR_STATUSES)[number];
 
 export const DEFAULT_BATCH_YEAR = 2028;
+
+export const ROUND_RESULTS = [
+  "PENDING",
+  "SHORTLISTED",
+  "CLEARED",
+  "ELIMINATED",
+  "ON_HOLD",
+  "WITHDRAWN",
+  "FINALLY_SELECTED",
+] as const;
+export type RoundResult = (typeof ROUND_RESULTS)[number];
+
+export const ROUND_RESULT_META: Record<
+  RoundResult,
+  { label: string; badgeClassName: string }
+> = {
+  PENDING: {
+    label: "Pending",
+    badgeClassName: "border-slate-200 bg-slate-100 text-slate-700",
+  },
+  SHORTLISTED: {
+    label: "Shortlisted",
+    badgeClassName: "border-sky-200 bg-sky-50 text-sky-700",
+  },
+  CLEARED: {
+    label: "Cleared",
+    badgeClassName: "border-teal-200 bg-teal-50 text-teal-700",
+  },
+  ELIMINATED: {
+    label: "Eliminated",
+    badgeClassName: "border-rose-200 bg-rose-50 text-rose-700",
+  },
+  ON_HOLD: {
+    label: "On Hold",
+    badgeClassName: "border-amber-200 bg-amber-50 text-amber-700",
+  },
+  WITHDRAWN: {
+    label: "Withdrawn",
+    badgeClassName: "border-zinc-200 bg-zinc-100 text-zinc-600",
+  },
+  FINALLY_SELECTED: {
+    label: "Finally Selected",
+    badgeClassName: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  },
+};
+
+export const DRIVE_STATUSES = [
+  "upcoming",
+  "active",
+  "completed",
+  "cancelled",
+] as const;
+export type DriveStatus = (typeof DRIVE_STATUSES)[number];
+
+export const DOMAIN_MATCH_MODES = ["ANY", "ALL"] as const;
+export type DomainMatchMode = (typeof DOMAIN_MATCH_MODES)[number];
