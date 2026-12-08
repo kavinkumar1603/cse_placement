@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
+import { ImportButton } from "@/components/excel/import-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { CompanyDetailDrawer } from "@/components/placement/company-detail-drawer";
 import { CompanyFormDialog } from "@/components/placement/company-form-dialog";
@@ -128,6 +129,7 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
         description={`Company-wise offer summary and package metrics for Batch ${batchYear}.`}
         actions={
           <>
+            <ImportButton sheet="PLACED" label="Import Offers" />
             <ExportButton sheet="statistics" label="Export STATISTICS sheet" />
             <Button type="button" onClick={() => setIsAddOpen(true)}>
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />

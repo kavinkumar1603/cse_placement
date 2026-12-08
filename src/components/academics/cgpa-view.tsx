@@ -6,6 +6,7 @@ import { Check, Loader2, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
 import { updateSemesterRecordAction } from "@/app/(dashboard)/cgpa/actions";
 import { ExportButton } from "@/components/excel/export-button";
+import { ImportButton } from "@/components/excel/import-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
@@ -316,6 +317,7 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
                 ))}
               </SelectContent>
             </Select>
+            <ImportButton sheet="CGPA" label="Import CGPA" />
             <ExportButton
               sheet="cgpa"
               label="Export CGPA sheet"

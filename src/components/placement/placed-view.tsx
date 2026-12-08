@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 import { deleteOfferAction } from "@/app/(dashboard)/placed/actions";
 import { ExportButton } from "@/components/excel/export-button";
+import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -118,6 +119,7 @@ export function PlacedView({
         description={`Batch ${batchYear} placed students, offers, and internships (${students.length} distinct students).`}
         actions={
           <>
+            <ImportButton sheet="PLACED" label="Import PLACED" />
             <ExportButton
               sheet="placed"
               label="Export PLACED sheet"

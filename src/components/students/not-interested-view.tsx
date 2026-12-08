@@ -5,6 +5,7 @@ import { Eye, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
 import { ExportButton } from "@/components/excel/export-button";
+import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
@@ -215,11 +216,14 @@ export function NotInterestedView({
         title="NOT_INTERESTED Students"
         description={`Batch ${batchYear} students who opted out of campus placement (${students.length} total).`}
         actions={
-          <ExportButton
-            sheet="not-interested"
-            label="Export NOT_INTERESTED sheet"
-            params={{ section: sectionFilter }}
-          />
+          <>
+            <ImportButton sheet="NOT_INTERESTED" label="Import NOT_INTERESTED" />
+            <ExportButton
+              sheet="not-interested"
+              label="Export NOT_INTERESTED sheet"
+              params={{ section: sectionFilter }}
+            />
+          </>
         }
       />
 

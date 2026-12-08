@@ -62,11 +62,18 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
     pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-3.5">
-        <Link href="/dashboard" className="flex items-center gap-3 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
-            <GraduationCap className="h-5 w-5" aria-hidden="true" />
+    <Sidebar
+      variant="floating"
+      collapsible="icon"
+      className="[&_[data-slot=sidebar-inner]]:rounded-xl [&_[data-slot=sidebar-inner]]:shadow-md [&_[data-slot=sidebar-inner]]:border [&_[data-slot=sidebar-inner]]:border-sidebar-border/80"
+    >
+      <SidebarHeader className="border-b border-sidebar-border px-3 py-3 group-data-[collapsible=icon]:px-1.5">
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-3 overflow-hidden group-data-[collapsible=icon]:justify-center"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
+            <GraduationCap className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="flex flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="truncate text-sm font-semibold text-sidebar-foreground">
@@ -85,7 +92,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
             Placement Portal
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-1.5">
               {MAIN_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(item.href);
@@ -94,6 +101,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                     <SidebarMenuButton
                       isActive={active}
                       tooltip={item.label}
+                      className="rounded-xl transition-colors"
                       render={<Link href={item.href} />}
                     >
                       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -112,7 +120,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
               Administration
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-1.5">
                 {ADMIN_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const active = isRouteActive(item.href);
@@ -121,6 +129,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                       <SidebarMenuButton
                         isActive={active}
                         tooltip={item.label}
+                        className="rounded-xl transition-colors"
                         render={<Link href={item.href} />}
                       >
                         <Icon className="h-4 w-4" aria-hidden="true" />

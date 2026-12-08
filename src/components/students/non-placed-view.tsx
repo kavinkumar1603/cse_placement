@@ -5,6 +5,7 @@ import { Eye, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
 import { ExportButton } from "@/components/excel/export-button";
+import { ImportButton } from "@/components/excel/import-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
@@ -236,6 +237,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         description={`Batch ${batchYear} students awaiting placement (Non-Placed & Interested).`}
         actions={
           <>
+            <ImportButton sheet="NON_PLACED" label="Import NON_PLACED" />
             <ExportButton
               sheet="non-placed"
               label="Export NON_PLACED sheet"

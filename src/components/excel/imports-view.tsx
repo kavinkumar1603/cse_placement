@@ -41,6 +41,8 @@ import type { ImportHistoryItem, ImportPreviewResult } from "@/services/import.s
 interface ImportsViewProps {
   initialHistory: ImportHistoryItem[];
   batchYear: number;
+  initialMode?: "full" | "single";
+  initialSheetType?: ImportableSheetType;
 }
 
 const IMPORTABLE_SHEETS: ImportableSheetType[] = [
@@ -50,12 +52,17 @@ const IMPORTABLE_SHEETS: ImportableSheetType[] = [
   "CGPA",
 ];
 
-export function ImportsView({ initialHistory, batchYear }: ImportsViewProps) {
+export function ImportsView({
+  initialHistory,
+  batchYear,
+  initialMode = "full",
+  initialSheetType = "NON_PLACED",
+}: ImportsViewProps) {
   const [history, setHistory] = useState<ImportHistoryItem[]>(initialHistory);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [mode, setMode] = useState<"full" | "single">("full");
-  const [sheetType, setSheetType] = useState<ImportableSheetType>("NON_PLACED");
+  const [mode, setMode] = useState<"full" | "single">(initialMode);
+  const [sheetType, setSheetType] = useState<ImportableSheetType>(initialSheetType);
   const [cgpaSemester, setCgpaSemester] = useState("5");
 
   const [isPreviewing, setIsPreviewing] = useState(false);

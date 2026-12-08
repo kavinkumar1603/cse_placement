@@ -1,9 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ChevronDown, LogOut, Monitor, Moon, Sun, UserCheck } from "lucide-react";
+import { ChevronDown, LogOut, UserCheck } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/login/actions";
-import { useTheme } from "@/components/layout/theme-provider";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -46,11 +45,10 @@ interface TopBarProps {
 
 export function TopBar({ profile, batchYear }: TopBarProps) {
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
   const pageTitle = getPageTitle(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-card/90 px-4 backdrop-blur-xs sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <SidebarTrigger className="-ml-1" aria-label="Toggle navigation sidebar" />
         <Separator orientation="vertical" className="h-5" />
@@ -63,38 +61,6 @@ export function TopBar({ profile, batchYear }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label="Select color theme"
-            className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
-          >
-            {theme === "dark" ? (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            ) : theme === "light" ? (
-              <Sun className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Monitor className="h-4 w-4" aria-hidden="true" />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Theme</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => setTheme("light")}>
-                <Sun className="mr-2 h-4 w-4" aria-hidden="true" />
-                Light
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("dark")}>
-                <Moon className="mr-2 h-4 w-4" aria-hidden="true" />
-                Dark
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setTheme("system")}>
-                <Monitor className="mr-2 h-4 w-4" aria-hidden="true" />
-                System
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
         <DropdownMenu>
           <DropdownMenuTrigger
             className={cn(
