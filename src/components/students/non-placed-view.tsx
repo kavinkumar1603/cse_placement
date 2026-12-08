@@ -1,0 +1,375 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { Eye, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
+import { ExportButton } from "@/components/excel/export-button";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
+import { PageHeader } from "@/components/layout/page-header";
+import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
+import { StatusBadge } from "@/components/placement/status-badge";
+import { StatusChangeDialog } from "@/components/students/status-change-dialog";
+import { StudentFormDialog } from "@/components/students/student-form-dialog";
+import { StudentProfileDrawer } from "@/components/students/student-profile-drawer";
+import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ARREAR_STATUSES } from "@/constants";
+import type { StudentListItem } from "@/services/student.service";
+
+interface NonPlacedViewProps {
+  students: StudentListItem[];
+  canDelete: boolean;
+  batchYear: number;
+}
+
+type StatusTabValue = "ALL" | "non_placed" | "interested";
+
+export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewProps) {
+  const [statusTab, setStatusTab] = useState<StatusTabValue>("ALL");
+  const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
+  const [arrearFilter, setArrearFilter] = useState<string>("ALL");
+  const [minCgpa, setMinCgpa] = useState("");
+  const [maxCgpa, setMaxCgpa] = useState("");
+
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<StudentListItem | null>(null);
+  const [viewingStudent, setViewingStudent] = useState<StudentListItem | null>(null);
+  const [statusStudent, setStatusStudent] = useState<StudentListItem | null>(null);
+  const [deletingStudent, setDeletingStudent] = useState<StudentListItem | null>(null);
+  const [isDeleting, startDelete] = useTransition();
+
+  const filteredStudents = useMemo(() => {
+    const min = minCgpa.trim() !== "" ? Number(minCgpa) : null;
+    const max = maxCgpa.trim() !== "" ? Number(maxCgpa) : null;
+
+    return students.filter((student) => {
+      if (statusTab !== "ALL" && student.status !== statusTab) return false;
+      if (sectionFilter !== "ALL" && student.section !== sectionFilter) return false;
+      if (
+        arrearFilter !== "ALL" &&
+        (student.arrearStatus ?? "").toLowerCase() !== arrearFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (min !== null && !Number.isNaN(min) && (student.cgpa === null || student.cgpa < min)) {
+        return false;
+      }
+      if (max !== null && !Number.isNaN(max) && (student.cgpa === null || student.cgpa > max)) {
+        return false;
+      }
+      return true;
+    });
+  }, [students, statusTab, sectionFilter, arrearFilter, minCgpa, maxCgpa]);
+
+  const handleConfirmDelete = () => {
+    if (!deletingStudent) return;
+    startDelete(async () => {
+      const result = await deleteStudentAction(deletingStudent.id);
+      if (!result.success) {
+        toast.error(result.error ?? "Failed to delete student.");
+        return;
+      }
+      toast.success("Student deleted.");
+      setDeletingStudent(null);
+    });
+  };
+
+  const columns: DataTableColumn<StudentListItem>[] = [
+    {
+      id: "rollNo",
+      header: "Roll No",
+      cell: (row) => <span className="font-mono text-xs">{row.rollNo ?? "—"}</span>,
+      sortValue: (row) => row.rollNo ?? "",
+    },
+    {
+      id: "registerNo",
+      header: "Register No",
+      cell: (row) => <span className="font-mono text-xs">{row.registerNo}</span>,
+      sortValue: (row) => row.registerNo,
+    },
+    {
+      id: "name",
+      header: "Name",
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => setViewingStudent(row)}
+          className="font-medium text-left hover:underline focus-visible:outline-none focus-visible:underline"
+        >
+          {row.name}
+        </button>
+      ),
+      sortValue: (row) => row.name,
+    },
+    {
+      id: "section",
+      header: "Sec",
+      cell: (row) => <Badge variant="outline">{row.section}</Badge>,
+      sortValue: (row) => row.section,
+    },
+    {
+      id: "category",
+      header: "Category",
+      cell: (row) => row.category ?? "—",
+    },
+    {
+      id: "dob",
+      header: "DOB",
+      cell: (row) => row.dob ?? "—",
+    },
+    {
+      id: "tenth",
+      header: "10th %",
+      cell: (row) => (row.tenthPercent != null ? `${row.tenthPercent}%` : "—"),
+      sortValue: (row) => row.tenthPercent ?? -1,
+      align: "right",
+    },
+    {
+      id: "twelfth",
+      header: "12th %",
+      cell: (row) => (row.twelfthPercent != null ? `${row.twelfthPercent}%` : "—"),
+      sortValue: (row) => row.twelfthPercent ?? -1,
+      align: "right",
+    },
+    {
+      id: "diploma",
+      header: "Diploma",
+      cell: (row) => (row.diplomaPercent != null ? `${row.diplomaPercent}%` : "—"),
+      sortValue: (row) => row.diplomaPercent ?? -1,
+      align: "right",
+    },
+    {
+      id: "cgpa",
+      header: "CGPA",
+      cell: (row) => (row.cgpa != null ? row.cgpa.toFixed(2) : "—"),
+      sortValue: (row) => row.cgpa ?? -1,
+      align: "right",
+    },
+    {
+      id: "arrears",
+      header: "Arrears",
+      cell: (row) => row.historyOfArrear,
+      sortValue: (row) => row.historyOfArrear,
+      align: "right",
+    },
+    {
+      id: "mobile",
+      header: "Mobile",
+      cell: (row) => row.mobileNo ?? "—",
+    },
+    {
+      id: "email",
+      header: "Email",
+      cell: (row) => row.officialEmail ?? row.personalEmail ?? "—",
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (row) => <StatusBadge status={row.status} />,
+      sortValue: (row) => row.status,
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      align: "right",
+      cell: (row) => (
+        <div className="inline-flex items-center justify-end gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewingStudent(row)}
+            aria-label={`View ${row.name}`}
+          >
+            <Eye className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditingStudent(row)}
+            aria-label={`Edit ${row.name}`}
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setStatusStudent(row)}
+            aria-label={`Change status for ${row.name}`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          {canDelete && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeletingStudent(row)}
+              aria-label={`Delete ${row.name}`}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="NON_PLACED Students"
+        description={`Batch ${batchYear} students awaiting placement (Non-Placed & Interested).`}
+        actions={
+          <>
+            <ExportButton
+              sheet="non-placed"
+              label="Export NON_PLACED sheet"
+              params={{
+                section: sectionFilter,
+                status: statusTab,
+                minCgpa: minCgpa || undefined,
+                maxCgpa: maxCgpa || undefined,
+                arrearStatus: arrearFilter,
+              }}
+            />
+            <Button type="button" onClick={() => setIsAddOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Add Student
+            </Button>
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs
+          value={statusTab}
+          onValueChange={(val) => setStatusTab(val as StatusTabValue)}
+        >
+          <TabsList>
+            <TabsTrigger value="ALL">All ({students.length})</TabsTrigger>
+            <TabsTrigger value="non_placed">
+              Non-Placed ({students.filter((s) => s.status === "non_placed").length})
+            </TabsTrigger>
+            <TabsTrigger value="interested">
+              Interested ({students.filter((s) => s.status === "interested").length})
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+      </div>
+
+      <DataTable
+        data={filteredStudents}
+        columns={columns}
+        getRowKey={(row) => row.id}
+        searchPlaceholder="Search by name, roll no, or register no..."
+        searchableText={(row) =>
+          `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.officialEmail ?? ""}`
+        }
+        filterSlot={
+          <>
+            <Input
+              type="number"
+              step="0.1"
+              min="0"
+              max="10"
+              value={minCgpa}
+              onChange={(e) => setMinCgpa(e.target.value)}
+              placeholder="Min CGPA"
+              aria-label="Minimum CGPA"
+              className="w-28"
+            />
+            <Input
+              type="number"
+              step="0.1"
+              min="0"
+              max="10"
+              value={maxCgpa}
+              onChange={(e) => setMaxCgpa(e.target.value)}
+              placeholder="Max CGPA"
+              aria-label="Maximum CGPA"
+              className="w-28"
+            />
+            <Select value={arrearFilter} onValueChange={(v) => setArrearFilter(v ?? "ALL")}>
+              <SelectTrigger className="w-44" aria-label="Filter by arrear status">
+                <SelectValue placeholder="Arrear status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Arrear Statuses</SelectItem>
+                {ARREAR_STATUSES.map((arrear) => (
+                  <SelectItem key={arrear} value={arrear}>
+                    {arrear}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
+        emptyTitle="No non-placed students match these filters"
+        emptyDescription="Add a student or import the NON_PLACED Excel sheet."
+      />
+
+      <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus="non_placed" />
+
+      <StudentFormDialog
+        open={Boolean(editingStudent)}
+        onOpenChange={(open) => {
+          if (!open) setEditingStudent(null);
+        }}
+        student={editingStudent}
+      />
+
+      <StudentProfileDrawer
+        student={viewingStudent}
+        canDelete={canDelete}
+        onOpenChange={(open) => {
+          if (!open) setViewingStudent(null);
+        }}
+        onEdit={(s) => {
+          setViewingStudent(null);
+          setEditingStudent(s);
+        }}
+        onChangeStatus={(s) => {
+          setViewingStudent(null);
+          setStatusStudent(s);
+        }}
+      />
+
+      <StatusChangeDialog
+        student={statusStudent}
+        onOpenChange={(open) => {
+          if (!open) setStatusStudent(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingStudent)}
+        onOpenChange={(open) => {
+          if (!open) setDeletingStudent(null);
+        }}
+        title="Delete Student"
+        description={`Are you sure you want to permanently delete ${deletingStudent?.name} (${deletingStudent?.registerNo})?`}
+        confirmLabel="Delete Student"
+        variant="destructive"
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
+      />
+    </div>
+  );
+}

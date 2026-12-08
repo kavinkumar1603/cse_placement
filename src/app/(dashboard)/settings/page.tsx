@@ -1,14 +1,19 @@
+import { SettingsView } from "@/components/admin/settings-view";
 import { requireAdmin } from "@/lib/permissions";
+import { listBatches, listStaffProfiles } from "@/services/admin.service";
 
 export default async function SettingsPage() {
-  await requireAdmin();
+  const [admin, staffList, batches] = await Promise.all([
+    requireAdmin(),
+    listStaffProfiles(),
+    listBatches(),
+  ]);
 
   return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Staff & Settings</h1>
-      <p className="text-sm text-muted-foreground">
-        Admin-only staff management and batch configuration.
-      </p>
-    </div>
+    <SettingsView
+      currentUserId={admin.userId}
+      staffList={staffList}
+      batches={batches}
+    />
   );
 }

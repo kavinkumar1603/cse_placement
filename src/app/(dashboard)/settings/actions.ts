@@ -1,0 +1,150 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/permissions";
+import {
+  changeStaffRoleSchema,
+  createBatchSchema,
+  inviteStaffSchema,
+  setActiveBatchSchema,
+  toggleStaffActiveSchema,
+  type InviteStaffInput,
+} from "@/lib/validations/admin";
+import {
+  changeStaffRole,
+  createBatch,
+  inviteStaffUser,
+  setActiveBatch,
+  setStaffActive,
+} from "@/services/admin.service";
+import type { StaffRole } from "@/types/auth";
+
+export interface AdminActionResult {
+  success: boolean;
+  error?: string;
+}
+
+function revalidateAdminRoutes() {
+  revalidatePath("/settings");
+  revalidatePath("/audit-logs");
+  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
+}
+
+export async function inviteStaffAction(
+  input: InviteStaffInput
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = inviteStaffSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid staff details.",
+    };
+  }
+
+  try {
+    await inviteStaffUser(parsed.data, admin.userId);
+    revalidateAdminRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to invite staff.",
+    };
+  }
+}
+
+export async function toggleStaffActiveAction(
+  staffId: string,
+  isActive: boolean
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = toggleStaffActiveSchema.safeParse({ staffId, isActive });
+
+  if (!parsed.success) {
+    return { success: false, error: "Invalid request." };
+  }
+
+  try {
+    await setStaffActive(parsed.data.staffId, parsed.data.isActive, admin.userId);
+    revalidateAdminRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to update staff status.",
+    };
+  }
+}
+
+export async function changeStaffRoleAction(
+  staffId: string,
+  role: StaffRole
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = changeStaffRoleSchema.safeParse({ staffId, role });
+
+  if (!parsed.success) {
+    return { success: false, error: "Invalid role selection." };
+  }
+
+  try {
+    await changeStaffRole(parsed.data.staffId, parsed.data.role, admin.userId);
+    revalidateAdminRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to update role.",
+    };
+  }
+}
+
+export async function createBatchAction(
+  batchYear: number
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = createBatchSchema.safeParse({ batchYear });
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid batch year.",
+    };
+  }
+
+  try {
+    await createBatch(parsed.data.batchYear, admin.userId);
+    revalidateAdminRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to create batch.",
+    };
+  }
+}
+
+export async function setActiveBatchAction(
+  batchId: string
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = setActiveBatchSchema.safeParse({ batchId });
+
+  if (!parsed.success) {
+    return { success: false, error: "Invalid batch ID." };
+  }
+
+  try {
+    await setActiveBatch(parsed.data.batchId, admin.userId);
+    revalidateAdminRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to activate batch.",
+    };
+  }
+}

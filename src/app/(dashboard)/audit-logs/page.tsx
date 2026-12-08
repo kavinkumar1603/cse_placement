@@ -1,14 +1,9 @@
+import { AuditLogsView } from "@/components/admin/audit-logs-view";
 import { requireAdmin } from "@/lib/permissions";
+import { listAuditLogs } from "@/services/audit.service";
 
 export default async function AuditLogsPage() {
-  await requireAdmin();
+  const [, logs] = await Promise.all([requireAdmin(), listAuditLogs()]);
 
-  return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Audit Logs</h1>
-      <p className="text-sm text-muted-foreground">
-        Admin-only activity history and system audit trail.
-      </p>
-    </div>
-  );
+  return <AuditLogsView logs={logs} />;
 }

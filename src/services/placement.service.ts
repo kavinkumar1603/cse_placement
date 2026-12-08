@@ -1,0 +1,419 @@
+import type { Section } from "@/constants";
+import { createClient } from "@/lib/supabase/server";
+import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
+
+export interface PlacedOfferItem {
+  offerId: string;
+  companyId: string;
+  companyName: string;
+  packageAmount: number | null;
+  packageUnit: string;
+  packageRaw: string | null;
+  offerType: string;
+  offerDate: string | null;
+  isPrimary: boolean;
+  internshipDuration: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  stipend: string | null;
+}
+
+export interface PlacedStudentRow {
+  studentId: string;
+  registerNo: string;
+  rollNo: string | null;
+  name: string;
+  category: string | null;
+  section: Section;
+  mobileNo: string | null;
+  offers: PlacedOfferItem[];
+}
+
+export interface OfferFormOptions {
+  students: Array<{
+    id: string;
+    registerNo: string;
+    rollNo: string | null;
+    name: string;
+    section: Section;
+  }>;
+  companies: Array<{
+    id: string;
+    name: string;
+  }>;
+}
+
+async function resolveCompanyId(
+  companyId: string,
+  newCompanyName: string
+): Promise<string> {
+  if (companyId) {
+    return companyId;
+  }
+
+  const trimmed = newCompanyName.trim();
+  const supabase = await createClient();
+
+  const { data: existing } = await supabase
+    .from("companies")
+    .select("id")
+    .ilike("name", trimmed)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    return existing.id;
+  }
+
+  const { data: created, error } = await supabase
+    .from("companies")
+    .insert({ name: trimmed })
+    .select("id")
+    .single();
+
+  if (error || !created) {
+    throw new Error("Unable to create company.");
+  }
+
+  return created.id;
+}
+
+export async function listOfferFormOptions(batchId: string): Promise<OfferFormOptions> {
+  const supabase = await createClient();
+  const [studentsRes, companiesRes] = await Promise.all([
+    supabase
+      .from("students")
+      .select("id, register_no, roll_no, name, section")
+      .eq("batch_id", batchId)
+      .order("section", { ascending: true })
+      .order("register_no", { ascending: true }),
+    supabase.from("companies").select("id, name").order("name", { ascending: true }),
+  ]);
+
+  return {
+    students: (studentsRes.data ?? []).map((s) => ({
+      id: s.id,
+      registerNo: s.register_no,
+      rollNo: s.roll_no,
+      name: s.name,
+      section: s.section,
+    })),
+    companies: companiesRes.data ?? [],
+  };
+}
+
+export async function listPlacedStudentsWithOffers(
+  batchId: string
+): Promise<PlacedStudentRow[]> {
+  const supabase = await createClient();
+
+  const [studentsRes, offersRes, internshipsRes] = await Promise.all([
+    supabase
+      .from("students")
+      .select("id, register_no, roll_no, name, category, section, mobile_no, student_status!inner(status)")
+      .eq("batch_id", batchId)
+      .eq("student_status.status", "placed")
+      .order("section", { ascending: true })
+      .order("register_no", { ascending: true }),
+    supabase
+      .from("placement_offers")
+      .select(
+        "id, student_id, company_id, package_amount, package_unit, package_raw, role_title, offer_date, is_primary, companies(name)"
+      )
+      .eq("batch_id", batchId)
+      .order("is_primary", { ascending: false })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("internships")
+      .select("offer_id, duration, start_date, end_date, stipend"),
+  ]);
+
+  if (studentsRes.error || !studentsRes.data) {
+    return [];
+  }
+
+  const internshipByOffer = new Map<
+    string,
+    { duration: string | null; startDate: string | null; endDate: string | null; stipend: string | null }
+  >();
+  for (const intern of internshipsRes.data ?? []) {
+    if (intern.offer_id) {
+      internshipByOffer.set(intern.offer_id, {
+        duration: intern.duration,
+        startDate: intern.start_date,
+        endDate: intern.end_date,
+        stipend: intern.stipend,
+      });
+    }
+  }
+
+  const offersByStudent = new Map<string, PlacedOfferItem[]>();
+  for (const offer of offersRes.data ?? []) {
+    const company = Array.isArray(offer.companies) ? offer.companies[0] : offer.companies;
+    const intern = internshipByOffer.get(offer.id);
+    const list = offersByStudent.get(offer.student_id) ?? [];
+    list.push({
+      offerId: offer.id,
+      companyId: offer.company_id,
+      companyName: company?.name ?? "—",
+      packageAmount: offer.package_amount,
+      packageUnit: offer.package_unit,
+      packageRaw: offer.package_raw,
+      offerType: offer.role_title ?? "Full Time",
+      offerDate: offer.offer_date,
+      isPrimary: offer.is_primary,
+      internshipDuration: intern?.duration ?? null,
+      startDate: intern?.startDate ?? null,
+      endDate: intern?.endDate ?? null,
+      stipend: intern?.stipend ?? null,
+    });
+    offersByStudent.set(offer.student_id, list);
+  }
+
+  return studentsRes.data.map((s) => ({
+    studentId: s.id,
+    registerNo: s.register_no,
+    rollNo: s.roll_no,
+    name: s.name,
+    category: s.category,
+    section: s.section,
+    mobileNo: s.mobile_no,
+    offers: offersByStudent.get(s.id) ?? [],
+  }));
+}
+
+export async function createOffer(
+  batchId: string,
+  input: OfferFormInput,
+  actorId: string
+): Promise<string> {
+  const parsed = offerFormSchema.parse(input);
+  const supabase = await createClient();
+  const resolvedCompanyId = await resolveCompanyId(parsed.companyId, parsed.newCompanyName);
+
+  // Prevent exact duplicate offer (student + company + offer type)
+  const { data: existingOffers } = await supabase
+    .from("placement_offers")
+    .select("id, role_title")
+    .eq("batch_id", batchId)
+    .eq("student_id", parsed.studentId)
+    .eq("company_id", resolvedCompanyId);
+
+  const duplicate = (existingOffers ?? []).some(
+    (o) => (o.role_title ?? "Full Time").toLowerCase() === parsed.offerType.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error("An offer for this student, company, and offer type already exists.");
+  }
+
+  const { count: priorOfferCount } = await supabase
+    .from("placement_offers")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", batchId)
+    .eq("student_id", parsed.studentId);
+
+  const numericAmount =
+    parsed.packageAmount !== "" ? Number(parsed.packageAmount) : null;
+  const packageRaw =
+    numericAmount !== null ? `${numericAmount} ${parsed.packageUnit}` : null;
+
+  const { data: offer, error: offerError } = await supabase
+    .from("placement_offers")
+    .insert({
+      student_id: parsed.studentId,
+      company_id: resolvedCompanyId,
+      batch_id: batchId,
+      package_amount: numericAmount,
+      package_unit: parsed.packageUnit,
+      package_raw: packageRaw,
+      offer_date: parsed.offerDate || null,
+      role_title: parsed.offerType,
+      is_primary: (priorOfferCount ?? 0) === 0,
+      created_by: actorId,
+    })
+    .select("id")
+    .single();
+
+  if (offerError || !offer) {
+    throw new Error("Unable to create placement offer.");
+  }
+
+  const hasInternship =
+    Boolean(parsed.internshipDuration) ||
+    Boolean(parsed.startDate) ||
+    Boolean(parsed.endDate) ||
+    Boolean(parsed.stipend);
+
+  if (hasInternship) {
+    await supabase.from("internships").insert({
+      student_id: parsed.studentId,
+      company_id: resolvedCompanyId,
+      offer_id: offer.id,
+      duration: parsed.internshipDuration || null,
+      start_date: parsed.startDate || null,
+      end_date: parsed.endDate || null,
+      stipend: parsed.stipend || null,
+    });
+  }
+
+  // Ensure student status is set to placed
+  await supabase.from("student_status").upsert(
+    {
+      student_id: parsed.studentId,
+      status: "placed",
+      remarks: "Offer recorded",
+      updated_by: actorId,
+    },
+    { onConflict: "student_id" }
+  );
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "offer.create",
+    entity_type: "placement_offers",
+    entity_id: offer.id,
+    details: { student_id: parsed.studentId, company_id: resolvedCompanyId },
+  });
+
+  return offer.id;
+}
+
+export async function updateOffer(
+  batchId: string,
+  offerId: string,
+  input: OfferFormInput,
+  actorId: string
+): Promise<void> {
+  const parsed = offerFormSchema.parse(input);
+  const supabase = await createClient();
+  const resolvedCompanyId = await resolveCompanyId(parsed.companyId, parsed.newCompanyName);
+
+  const { data: existingOffers } = await supabase
+    .from("placement_offers")
+    .select("id, role_title")
+    .eq("batch_id", batchId)
+    .eq("student_id", parsed.studentId)
+    .eq("company_id", resolvedCompanyId)
+    .neq("id", offerId);
+
+  const duplicate = (existingOffers ?? []).some(
+    (o) => (o.role_title ?? "Full Time").toLowerCase() === parsed.offerType.toLowerCase()
+  );
+  if (duplicate) {
+    throw new Error("An offer for this student, company, and offer type already exists.");
+  }
+
+  const numericAmount =
+    parsed.packageAmount !== "" ? Number(parsed.packageAmount) : null;
+  const packageRaw =
+    numericAmount !== null ? `${numericAmount} ${parsed.packageUnit}` : null;
+
+  const { error: updateError } = await supabase
+    .from("placement_offers")
+    .update({
+      company_id: resolvedCompanyId,
+      package_amount: numericAmount,
+      package_unit: parsed.packageUnit,
+      package_raw: packageRaw,
+      offer_date: parsed.offerDate || null,
+      role_title: parsed.offerType,
+    })
+    .eq("id", offerId);
+
+  if (updateError) {
+    throw new Error("Unable to update placement offer.");
+  }
+
+  const hasInternship =
+    Boolean(parsed.internshipDuration) ||
+    Boolean(parsed.startDate) ||
+    Boolean(parsed.endDate) ||
+    Boolean(parsed.stipend);
+
+  const { data: existingInternship } = await supabase
+    .from("internships")
+    .select("id")
+    .eq("offer_id", offerId)
+    .maybeSingle();
+
+  if (hasInternship) {
+    if (existingInternship) {
+      await supabase
+        .from("internships")
+        .update({
+          company_id: resolvedCompanyId,
+          duration: parsed.internshipDuration || null,
+          start_date: parsed.startDate || null,
+          end_date: parsed.endDate || null,
+          stipend: parsed.stipend || null,
+        })
+        .eq("id", existingInternship.id);
+    } else {
+      await supabase.from("internships").insert({
+        student_id: parsed.studentId,
+        company_id: resolvedCompanyId,
+        offer_id: offerId,
+        duration: parsed.internshipDuration || null,
+        start_date: parsed.startDate || null,
+        end_date: parsed.endDate || null,
+        stipend: parsed.stipend || null,
+      });
+    }
+  } else if (existingInternship) {
+    await supabase.from("internships").delete().eq("id", existingInternship.id);
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "offer.update",
+    entity_type: "placement_offers",
+    entity_id: offerId,
+    details: { company_id: resolvedCompanyId },
+  });
+}
+
+export async function deleteOffer(offerId: string, actorId: string): Promise<void> {
+  const supabase = await createClient();
+
+  const { data: offer } = await supabase
+    .from("placement_offers")
+    .select("id, student_id, batch_id")
+    .eq("id", offerId)
+    .maybeSingle();
+
+  if (!offer) {
+    throw new Error("Offer not found.");
+  }
+
+  await supabase.from("internships").delete().eq("offer_id", offerId);
+
+  const { error } = await supabase.from("placement_offers").delete().eq("id", offerId);
+  if (error) {
+    throw new Error("Unable to delete placement offer.");
+  }
+
+  const { count: remainingCount } = await supabase
+    .from("placement_offers")
+    .select("id", { count: "exact", head: true })
+    .eq("batch_id", offer.batch_id)
+    .eq("student_id", offer.student_id);
+
+  if ((remainingCount ?? 0) === 0) {
+    await supabase
+      .from("student_status")
+      .update({
+        status: "non_placed",
+        remarks: "All placement offers removed",
+        updated_by: actorId,
+      })
+      .eq("student_id", offer.student_id);
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "offer.delete",
+    entity_type: "placement_offers",
+    entity_id: offerId,
+    details: { student_id: offer.student_id },
+  });
+}

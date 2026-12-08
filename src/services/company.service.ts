@@ -1,0 +1,265 @@
+import { createClient } from "@/lib/supabase/server";
+import { companySchema, type CompanyInput } from "@/lib/validations/company";
+
+export interface CompanyStatisticRow {
+  companyId: string;
+  companyName: string;
+  totalOffers: number;
+  uniqueStudents: number;
+  highestPackageLpa: number | null;
+  averagePackageLpa: number | null;
+}
+
+export interface StatisticsOverview {
+  totalOffers: number;
+  uniqueStudentsPlaced: number;
+  companiesVisited: number;
+  highestPackageLpa: number | null;
+  averagePackageLpa: number | null;
+  multiOfferStudents: number;
+}
+
+export interface CompanyStatisticsResult {
+  companies: CompanyStatisticRow[];
+  overview: StatisticsOverview;
+}
+
+export interface CompanyOfferStudentRow {
+  offerId: string;
+  studentId: string;
+  registerNo: string;
+  rollNo: string | null;
+  studentName: string;
+  section: string;
+  packageAmount: number | null;
+  packageUnit: string;
+  packageRaw: string | null;
+  roleTitle: string | null;
+  offerDate: string | null;
+}
+
+function toLpa(amount: number | null, unit: string | null): number | null {
+  if (amount === null || Number.isNaN(amount)) return null;
+  const normalizedUnit = (unit ?? "LPA").toUpperCase();
+  if (normalizedUnit === "INR" && amount > 1000) {
+    return Number((amount / 100000).toFixed(2));
+  }
+  return Number(amount.toFixed(2));
+}
+
+export async function listCompanyStatistics(
+  batchId: string
+): Promise<CompanyStatisticsResult> {
+  const supabase = await createClient();
+
+  const [summaryRes, offersRes] = await Promise.all([
+    supabase
+      .from("company_offer_summary")
+      .select("company_id, company_name, total_offers, distinct_students")
+      .eq("batch_id", batchId)
+      .order("total_offers", { ascending: false })
+      .order("company_name", { ascending: true }),
+    supabase
+      .from("placement_offers")
+      .select("company_id, student_id, package_amount, package_unit")
+      .eq("batch_id", batchId),
+  ]);
+
+  const packagesByCompany = new Map<string, number[]>();
+  const offersPerStudent = new Map<string, number>();
+  const allPackages: number[] = [];
+
+  if (!offersRes.error && offersRes.data) {
+    for (const offer of offersRes.data) {
+      offersPerStudent.set(
+        offer.student_id,
+        (offersPerStudent.get(offer.student_id) ?? 0) + 1
+      );
+      const lpa = toLpa(offer.package_amount, offer.package_unit);
+      if (lpa !== null) {
+        allPackages.push(lpa);
+        const list = packagesByCompany.get(offer.company_id) ?? [];
+        list.push(lpa);
+        packagesByCompany.set(offer.company_id, list);
+      }
+    }
+  }
+
+  const companies: CompanyStatisticRow[] = [];
+  if (!summaryRes.error && summaryRes.data) {
+    for (const row of summaryRes.data) {
+      if (!row.company_id || !row.company_name) continue;
+      const pkgs = packagesByCompany.get(row.company_id) ?? [];
+      const highest = pkgs.length > 0 ? Math.max(...pkgs) : null;
+      const average =
+        pkgs.length > 0
+          ? Number((pkgs.reduce((sum, val) => sum + val, 0) / pkgs.length).toFixed(2))
+          : null;
+
+      companies.push({
+        companyId: row.company_id,
+        companyName: row.company_name,
+        totalOffers: row.total_offers ?? 0,
+        uniqueStudents: row.distinct_students ?? 0,
+        highestPackageLpa: highest,
+        averagePackageLpa: average,
+      });
+    }
+  }
+
+  companies.sort(
+    (a, b) => b.totalOffers - a.totalOffers || a.companyName.localeCompare(b.companyName)
+  );
+
+  const totalOffers = offersRes.data?.length ?? 0;
+  const uniqueStudentsPlaced = offersPerStudent.size;
+  let multiOfferStudents = 0;
+  for (const count of offersPerStudent.values()) {
+    if (count >= 2) multiOfferStudents += 1;
+  }
+
+  const highestPackageLpa = allPackages.length > 0 ? Math.max(...allPackages) : null;
+  const averagePackageLpa =
+    allPackages.length > 0
+      ? Number(
+          (allPackages.reduce((sum, val) => sum + val, 0) / allPackages.length).toFixed(2)
+        )
+      : null;
+
+  return {
+    companies,
+    overview: {
+      totalOffers,
+      uniqueStudentsPlaced,
+      companiesVisited: companies.length,
+      highestPackageLpa,
+      averagePackageLpa,
+      multiOfferStudents,
+    },
+  };
+}
+
+export async function getCompanyOfferStudents(
+  batchId: string,
+  companyId: string
+): Promise<CompanyOfferStudentRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("placement_offers")
+    .select(
+      "id, student_id, package_amount, package_unit, package_raw, role_title, offer_date, students!inner(register_no, roll_no, name, section)"
+    )
+    .eq("batch_id", batchId)
+    .eq("company_id", companyId)
+    .order("package_amount", { ascending: false, nullsFirst: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map((row) => {
+    const student = Array.isArray(row.students) ? row.students[0] : row.students;
+    return {
+      offerId: row.id,
+      studentId: row.student_id,
+      registerNo: student?.register_no ?? "-",
+      rollNo: student?.roll_no ?? null,
+      studentName: student?.name ?? "-",
+      section: student?.section ?? "-",
+      packageAmount: row.package_amount,
+      packageUnit: row.package_unit,
+      packageRaw: row.package_raw,
+      roleTitle: row.role_title,
+      offerDate: row.offer_date,
+    };
+  });
+}
+
+export async function createCompany(
+  input: CompanyInput,
+  actorId: string
+): Promise<{ id: string; name: string }> {
+  const parsed = companySchema.parse(input);
+  const supabase = await createClient();
+
+  const { data: existing } = await supabase
+    .from("companies")
+    .select("id")
+    .ilike("name", parsed.name)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error("A company with this name already exists.");
+  }
+
+  const { data, error } = await supabase
+    .from("companies")
+    .insert({
+      name: parsed.name,
+      industry: parsed.industry || null,
+      website: parsed.website || null,
+    })
+    .select("id, name")
+    .single();
+
+  if (error || !data) {
+    throw new Error("Unable to create company.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "company.create",
+    entity_type: "companies",
+    entity_id: data.id,
+    details: { name: data.name },
+  });
+
+  return data;
+}
+
+export async function updateCompany(
+  companyId: string,
+  input: CompanyInput,
+  actorId: string
+): Promise<{ id: string; name: string }> {
+  const parsed = companySchema.parse(input);
+  const supabase = await createClient();
+
+  const { data: existing } = await supabase
+    .from("companies")
+    .select("id")
+    .ilike("name", parsed.name)
+    .neq("id", companyId)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error("Another company with this name already exists.");
+  }
+
+  const { data, error } = await supabase
+    .from("companies")
+    .update({
+      name: parsed.name,
+      industry: parsed.industry || null,
+      website: parsed.website || null,
+    })
+    .eq("id", companyId)
+    .select("id, name")
+    .single();
+
+  if (error || !data) {
+    throw new Error("Unable to update company.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "company.update",
+    entity_type: "companies",
+    entity_id: data.id,
+    details: { name: data.name },
+  });
+
+  return data;
+}

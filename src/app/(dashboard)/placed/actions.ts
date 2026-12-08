@@ -1,0 +1,99 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin, requireStaff } from "@/lib/permissions";
+import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
+import { getActiveBatch } from "@/services/batch.service";
+import { createOffer, deleteOffer, updateOffer } from "@/services/placement.service";
+
+export interface OfferActionResult {
+  success: boolean;
+  error?: string;
+}
+
+function revalidatePlacementRoutes() {
+  revalidatePath("/placed");
+  revalidatePath("/non-placed");
+  revalidatePath("/not-interested");
+  revalidatePath("/dashboard");
+  revalidatePath("/statistics");
+}
+
+export async function createOfferAction(input: OfferFormInput): Promise<OfferActionResult> {
+  const staff = await requireStaff();
+  const parsed = offerFormSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Please check the offer details.",
+    };
+  }
+
+  const activeBatch = await getActiveBatch();
+  if (!activeBatch) {
+    return { success: false, error: "No active batch configured." };
+  }
+
+  try {
+    await createOffer(activeBatch.id, parsed.data, staff.userId);
+    revalidatePlacementRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to create offer.",
+    };
+  }
+}
+
+export async function updateOfferAction(
+  offerId: string,
+  input: OfferFormInput
+): Promise<OfferActionResult> {
+  const staff = await requireStaff();
+  if (!offerId) {
+    return { success: false, error: "Invalid offer ID." };
+  }
+
+  const parsed = offerFormSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Please check the offer details.",
+    };
+  }
+
+  const activeBatch = await getActiveBatch();
+  if (!activeBatch) {
+    return { success: false, error: "No active batch configured." };
+  }
+
+  try {
+    await updateOffer(activeBatch.id, offerId, parsed.data, staff.userId);
+    revalidatePlacementRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to update offer.",
+    };
+  }
+}
+
+export async function deleteOfferAction(offerId: string): Promise<OfferActionResult> {
+  const admin = await requireAdmin();
+  if (!offerId) {
+    return { success: false, error: "Invalid offer ID." };
+  }
+
+  try {
+    await deleteOffer(offerId, admin.userId);
+    revalidatePlacementRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to delete offer.",
+    };
+  }
+}

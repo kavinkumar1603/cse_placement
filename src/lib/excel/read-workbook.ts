@@ -1,0 +1,126 @@
+import * as XLSX from "xlsx";
+import {
+  matchSheetType,
+  MAX_EXCEL_ROWS_PER_SHEET,
+  MAX_EXCEL_TOTAL_ROWS,
+  SHEET_CONFIGS,
+  type ImportableSheetType,
+  type KnownSheetType,
+} from "@/lib/excel/sheet-config";
+
+export interface RawSheetData {
+  originalName: string;
+  sheetType: KnownSheetType;
+  headerRowValues: unknown[];
+  dataRows: Array<{
+    excelRowNumber: number;
+    cells: unknown[];
+  }>;
+}
+
+export interface WorkbookReadResult {
+  sheets: RawSheetData[];
+  ignoredSheets: string[];
+  skippedCalculatedSheets: string[];
+}
+
+function isRowBlank(cells: unknown[]): boolean {
+  return cells.every((c) => c === null || c === undefined || String(c).trim() === "");
+}
+
+export function readExcelWorkbook(
+  buffer: ArrayBuffer,
+  options: { targetSheet?: ImportableSheetType | "ALL" } = {}
+): WorkbookReadResult {
+  const workbook = XLSX.read(buffer, {
+    type: "array",
+    cellDates: true,
+    cellNF: false,
+    cellText: false,
+  });
+
+  const sheets: RawSheetData[] = [];
+  const ignoredSheets: string[] = [];
+  const skippedCalculatedSheets: string[] = [];
+  let totalRows = 0;
+
+  for (const sheetName of workbook.SheetNames) {
+    const matchedType = matchSheetType(sheetName);
+    if (!matchedType) {
+      ignoredSheets.push(sheetName);
+      continue;
+    }
+
+    const config = SHEET_CONFIGS[matchedType];
+    if (!config.importable) {
+      skippedCalculatedSheets.push(sheetName);
+      continue;
+    }
+
+    if (
+      options.targetSheet &&
+      options.targetSheet !== "ALL" &&
+      matchedType !== options.targetSheet
+    ) {
+      continue;
+    }
+
+    const worksheet = workbook.Sheets[sheetName];
+    if (!worksheet) continue;
+
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+      header: 1,
+      defval: null,
+      blankrows: true,
+    });
+
+    const headerZeroIdx = config.headerRow - 1;
+    if (matrix.length <= headerZeroIdx) {
+      sheets.push({
+        originalName: sheetName,
+        sheetType: matchedType,
+        headerRowValues: [],
+        dataRows: [],
+      });
+      continue;
+    }
+
+    const headerRowValues = matrix[headerZeroIdx] ?? [];
+    const dataRows: RawSheetData["dataRows"] = [];
+
+    for (let i = headerZeroIdx + 1; i < matrix.length; i++) {
+      const cells = matrix[i] ?? [];
+      if (isRowBlank(cells)) continue;
+      dataRows.push({
+        excelRowNumber: i + 1,
+        cells,
+      });
+    }
+
+    if (dataRows.length > MAX_EXCEL_ROWS_PER_SHEET) {
+      throw new Error(
+        `Sheet "${sheetName}" exceeds the maximum of ${MAX_EXCEL_ROWS_PER_SHEET} rows.`
+      );
+    }
+
+    totalRows += dataRows.length;
+    if (totalRows > MAX_EXCEL_TOTAL_ROWS) {
+      throw new Error(
+        `Workbook exceeds the maximum of ${MAX_EXCEL_TOTAL_ROWS} total rows.`
+      );
+    }
+
+    sheets.push({
+      originalName: sheetName,
+      sheetType: matchedType,
+      headerRowValues,
+      dataRows,
+    });
+  }
+
+  return {
+    sheets,
+    ignoredSheets,
+    skippedCalculatedSheets,
+  };
+}

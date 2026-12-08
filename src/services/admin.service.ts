@@ -1,0 +1,201 @@
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import {
+  inviteStaffSchema,
+  type InviteStaffInput,
+} from "@/lib/validations/admin";
+import type { StaffProfile, StaffRole } from "@/types/auth";
+import type { BatchRecord } from "@/services/batch.service";
+
+export async function listStaffProfiles(): Promise<StaffProfile[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, role, is_active, created_at, updated_at")
+    .order("created_at", { ascending: true });
+
+  if (error || !data) {
+    return [];
+  }
+  return data;
+}
+
+export async function inviteStaffUser(
+  input: InviteStaffInput,
+  actorId: string
+): Promise<void> {
+  const parsed = inviteStaffSchema.parse(input);
+  const supabase = await createClient();
+
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("id")
+    .ilike("email", parsed.email)
+    .maybeSingle();
+
+  if (existingProfile) {
+    throw new Error("A staff account with this email already exists.");
+  }
+
+  const adminClient = createAdminClient();
+  const { data: invited, error: inviteError } =
+    await adminClient.auth.admin.inviteUserByEmail(parsed.email, {
+      data: { full_name: parsed.fullName },
+    });
+
+  if (inviteError || !invited.user) {
+    throw new Error(
+      inviteError?.message ?? "Unable to send Supabase Auth invitation."
+    );
+  }
+
+  const { error: profileError } = await supabase.from("profiles").insert({
+    id: invited.user.id,
+    full_name: parsed.fullName,
+    email: parsed.email.toLowerCase(),
+    role: parsed.role,
+    is_active: true,
+  });
+
+  if (profileError) {
+    throw new Error("User invited, but failed to create staff profile.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "staff.invite",
+    entity_type: "profiles",
+    entity_id: invited.user.id,
+    details: { email: parsed.email.toLowerCase(), role: parsed.role },
+  });
+}
+
+export async function setStaffActive(
+  staffId: string,
+  isActive: boolean,
+  actorId: string
+): Promise<void> {
+  if (staffId === actorId && !isActive) {
+    throw new Error("You cannot deactivate your own admin account.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ is_active: isActive })
+    .eq("id", staffId);
+
+  if (error) {
+    throw new Error("Unable to update staff status.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: isActive ? "staff.reactivate" : "staff.deactivate",
+    entity_type: "profiles",
+    entity_id: staffId,
+    details: { is_active: isActive },
+  });
+}
+
+export async function changeStaffRole(
+  staffId: string,
+  role: StaffRole,
+  actorId: string
+): Promise<void> {
+  if (staffId === actorId && role !== "admin") {
+    throw new Error("You cannot remove your own admin access.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ role })
+    .eq("id", staffId);
+
+  if (error) {
+    throw new Error("Unable to update staff role.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "staff.role_change",
+    entity_type: "profiles",
+    entity_id: staffId,
+    details: { role },
+  });
+}
+
+export async function listBatches(): Promise<BatchRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("batches")
+    .select("id, batch_year, department, is_active, created_at, updated_at")
+    .order("batch_year", { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+  return data;
+}
+
+export async function createBatch(batchYear: number, actorId: string): Promise<void> {
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("batches")
+    .select("id")
+    .eq("batch_year", batchYear)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error(`Batch ${batchYear} already exists.`);
+  }
+
+  const { data, error } = await supabase
+    .from("batches")
+    .insert({ batch_year: batchYear, department: "CSE", is_active: false })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error("Unable to create batch.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "batch.create",
+    entity_type: "batches",
+    entity_id: data.id,
+    details: { batch_year: batchYear },
+  });
+}
+
+export async function setActiveBatch(batchId: string, actorId: string): Promise<void> {
+  const supabase = await createClient();
+
+  const { error: clearError } = await supabase
+    .from("batches")
+    .update({ is_active: false })
+    .eq("is_active", true);
+
+  if (clearError) {
+    throw new Error("Unable to switch active batch.");
+  }
+
+  const { error: setError } = await supabase
+    .from("batches")
+    .update({ is_active: true })
+    .eq("id", batchId);
+
+  if (setError) {
+    throw new Error("Unable to activate selected batch.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "batch.set_active",
+    entity_type: "batches",
+    entity_id: batchId,
+    details: { is_active: true },
+  });
+}

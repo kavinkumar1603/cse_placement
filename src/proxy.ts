@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isStaffRole } from "@/lib/permissions/roles";
+import type { Database } from "@/types/database";
 
 const LOGIN_PATH = "/login";
 const DEFAULT_AUTHENTICATED_PATH = "/dashboard";
@@ -21,7 +22,7 @@ export async function proxy(request: NextRequest) {
 
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient(url, anonKey, {
+  const supabase = createServerClient<Database>(url, anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();

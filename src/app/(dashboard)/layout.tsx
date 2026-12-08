@@ -1,41 +1,25 @@
-import Link from "next/link";
-import { LogOut } from "lucide-react";
-import { signOutAction } from "@/app/(auth)/login/actions";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { TopBar } from "@/components/layout/top-bar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { DEFAULT_BATCH_YEAR } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
+import { getActiveBatch } from "@/services/batch.service";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const staff = await requireStaff();
+  const [staff, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
+  const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <header className="border-b bg-card px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Link href="/dashboard" className="font-semibold text-base tracking-tight">
-            CSE Placement Portal
-          </Link>
-          <Badge variant="secondary" className="capitalize">
-            {staff.role}
-          </Badge>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-muted-foreground hidden sm:inline">
-            {staff.profile.full_name}
-          </span>
-          <form action={signOutAction}>
-            <Button type="submit" variant="outline" size="sm">
-              <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-              Sign Out
-            </Button>
-          </form>
-        </div>
-      </header>
-      <main className="flex-1 p-6 max-w-[1400px] w-full mx-auto">{children}</main>
-    </div>
+    <SidebarProvider>
+      <AppSidebar role={staff.role} batchYear={batchYear} />
+      <SidebarInset className="min-w-0 bg-background">
+        <TopBar profile={staff.profile} batchYear={batchYear} />
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-6">{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
