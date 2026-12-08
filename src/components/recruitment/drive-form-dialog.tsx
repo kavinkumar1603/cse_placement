@@ -142,163 +142,213 @@ export function DriveFormDialog({
     });
   };
 
+  const selectedCompanyName =
+    companies.find((c) => c.id === companyId)?.name ?? "Select company";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
+      <DialogContent className="max-h-[90vh] w-full overflow-y-auto rounded-2xl p-6 sm:max-w-2xl">
+        <DialogHeader className="space-y-1 pb-2">
+          <DialogTitle className="text-lg font-bold tracking-tight">
             {isEdit ? "Edit Recruitment Drive" : "Create Recruitment Drive"}
           </DialogTitle>
           <DialogDescription>
-            Configure company, job role, package, required domains, and eligibility criteria.
+            Configure company details, package, required domains, and eligibility criteria.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-4 py-2 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Company</Label>
-            <Select value={companyId} onValueChange={(v) => setCompanyId(v ?? "")}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select company" />
-              </SelectTrigger>
-              <SelectContent>
-                {companies.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-5 py-1">
+          {/* Drive Details */}
+          <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Drive Details
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="min-w-0 space-y-1.5">
+                <Label className="text-xs font-semibold">Company</Label>
+                <Select value={companyId} onValueChange={(v) => setCompanyId(v ?? "")}>
+                  <SelectTrigger className="h-9 w-full min-w-0 bg-white">
+                    <SelectValue className="truncate">{selectedCompanyName}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {companies.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="drive-title">Drive Title</Label>
-            <Input
-              id="drive-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. ABC Technologies 2028 Campus Drive"
-            />
-          </div>
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="drive-title" className="text-xs font-semibold">
+                  Drive Title
+                </Label>
+                <Input
+                  id="drive-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Zoho 2028 Campus Drive"
+                  className="h-9 bg-white"
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="job-role">Job Role</Label>
-            <Input
-              id="job-role"
-              value={jobRole}
-              onChange={(e) => setJobRole(e.target.value)}
-              placeholder="e.g. Software Engineer"
-            />
-          </div>
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="job-role" className="text-xs font-semibold">
+                  Job Role
+                </Label>
+                <Input
+                  id="job-role"
+                  value={jobRole}
+                  onChange={(e) => setJobRole(e.target.value)}
+                  placeholder="e.g. Software Engineer"
+                  className="h-9 bg-white"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="pkg-amount">Package</Label>
-              <Input
-                id="pkg-amount"
-                type="number"
-                step="0.01"
-                value={packageAmount}
-                onChange={(e) => setPackageAmount(e.target.value)}
-                placeholder="8.5"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Unit</Label>
-              <Select value={packageUnit} onValueChange={(v) => setPackageUnit(v ?? "LPA")}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="LPA">LPA</SelectItem>
-                  <SelectItem value="INR">INR</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="drive-date">Drive Date</Label>
-            <Input
-              id="drive-date"
-              type="date"
-              value={driveDate}
-              onChange={(e) => setDriveDate(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Drive Status</Label>
-            <Select value={status} onValueChange={(v) => setStatus((v ?? "active") as DriveStatus)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DRIVE_STATUSES.map((st) => (
-                  <SelectItem key={st} value={st} className="capitalize">
-                    {st}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="min-cgpa">Min CGPA</Label>
-            <Input
-              id="min-cgpa"
-              type="number"
-              step="0.1"
-              min="0"
-              max="10"
-              value={minCgpa}
-              onChange={(e) => setMinCgpa(e.target.value)}
-              placeholder="7.0"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="max-arrears">Max Standing Arrears</Label>
-            <Input
-              id="max-arrears"
-              type="number"
-              min="0"
-              value={maxArrears}
-              onChange={(e) => setMaxArrears(e.target.value)}
-              placeholder="0"
-            />
-          </div>
-
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label>Allowed Sections</Label>
-            <div className="flex flex-wrap gap-3">
-              {SECTIONS.map((sec) => (
-                <label key={sec} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={allowedSections.includes(sec)}
-                    onCheckedChange={(checked) => {
-                      if (checked === true) {
-                        setAllowedSections((prev) => Array.from(new Set([...prev, sec])));
-                      } else {
-                        setAllowedSections((prev) => prev.filter((s) => s !== sec));
-                      }
-                    }}
+              <div className="grid min-w-0 grid-cols-3 gap-2">
+                <div className="col-span-2 min-w-0 space-y-1.5">
+                  <Label htmlFor="pkg-amount" className="text-xs font-semibold">
+                    Package
+                  </Label>
+                  <Input
+                    id="pkg-amount"
+                    type="number"
+                    step="0.01"
+                    value={packageAmount}
+                    onChange={(e) => setPackageAmount(e.target.value)}
+                    placeholder="8.5"
+                    className="h-9 bg-white"
                   />
-                  <span>Section {sec}</span>
-                </label>
-              ))}
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <Label className="text-xs font-semibold">Unit</Label>
+                  <Select value={packageUnit} onValueChange={(v) => setPackageUnit(v ?? "LPA")}>
+                    <SelectTrigger className="h-9 w-full bg-white">
+                      <SelectValue>{packageUnit}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="LPA">LPA</SelectItem>
+                      <SelectItem value="INR">INR</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="drive-date" className="text-xs font-semibold">
+                  Drive Date
+                </Label>
+                <Input
+                  id="drive-date"
+                  type="date"
+                  value={driveDate}
+                  onChange={(e) => setDriveDate(e.target.value)}
+                  className="h-9 bg-white"
+                />
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <Label className="text-xs font-semibold">Drive Status</Label>
+                <Select value={status} onValueChange={(v) => setStatus((v ?? "active") as DriveStatus)}>
+                  <SelectTrigger className="h-9 w-full bg-white capitalize">
+                    <SelectValue className="capitalize">{status}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DRIVE_STATUSES.map((st) => (
+                      <SelectItem key={st} value={st} className="capitalize">
+                        {st}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-2 sm:col-span-2">
-            <div className="flex items-center justify-between">
-              <Label>Required Technical Domains</Label>
+          {/* Eligibility Criteria */}
+          <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Eligibility Criteria
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="min-cgpa" className="text-xs font-semibold">
+                  Min CGPA
+                </Label>
+                <Input
+                  id="min-cgpa"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="10"
+                  value={minCgpa}
+                  onChange={(e) => setMinCgpa(e.target.value)}
+                  placeholder="7.0"
+                  className="h-9 bg-white"
+                />
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="max-arrears" className="text-xs font-semibold">
+                  Max Standing Arrears
+                </Label>
+                <Input
+                  id="max-arrears"
+                  type="number"
+                  min="0"
+                  value={maxArrears}
+                  onChange={(e) => setMaxArrears(e.target.value)}
+                  placeholder="0"
+                  className="h-9 bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <Label className="text-xs font-semibold">Allowed Sections</Label>
+              <div className="flex flex-wrap gap-2.5">
+                {SECTIONS.map((sec) => {
+                  const checked = allowedSections.includes(sec);
+                  return (
+                    <label
+                      key={sec}
+                      className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        checked
+                          ? "border-[#7367f0] bg-[#7367f0]/10 text-[#7367f0]"
+                          : "border-border bg-white text-muted-foreground hover:bg-muted/50"
+                      }`}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(isChecked) => {
+                          if (isChecked === true) {
+                            setAllowedSections((prev) => Array.from(new Set([...prev, sec])));
+                          } else {
+                            setAllowedSections((prev) => prev.filter((s) => s !== sec));
+                          }
+                        }}
+                      />
+                      <span>Section {sec}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Required Technical Domains */}
+          <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Required Technical Domains
+              </p>
               <Select
                 value={domainMatchMode}
                 onValueChange={(v) => setDomainMatchMode((v ?? "ANY") as DomainMatchMode)}
               >
-                <SelectTrigger className="h-8 w-36">
-                  <SelectValue />
+                <SelectTrigger className="h-8 w-36 bg-white text-xs">
+                  <SelectValue>{`Match ${domainMatchMode}`}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {DOMAIN_MATCH_MODES.map((mode) => (
@@ -309,11 +359,11 @@ export function DriveFormDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2">
+            <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-border bg-white p-3 sm:grid-cols-2">
               {domains.map((dom) => (
                 <label
                   key={dom.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg p-1 text-xs hover:bg-muted/60"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-muted/60"
                 >
                   <Checkbox
                     checked={requiredDomainIds.includes(dom.id)}
@@ -325,32 +375,35 @@ export function DriveFormDialog({
                       }
                     }}
                   />
-                  <span>{dom.name}</span>
+                  <span className="truncate">{dom.name}</span>
                 </label>
               ))}
             </div>
           </div>
 
           {!isEdit && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="initial-rounds">Initial Recruitment Rounds (comma-separated)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="initial-rounds" className="text-xs font-semibold">
+                Initial Recruitment Rounds (comma-separated)
+              </Label>
               <Input
                 id="initial-rounds"
                 value={roundsText}
                 onChange={(e) => setRoundsText(e.target.value)}
+                className="h-9 bg-white"
               />
             </div>
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="pt-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-xl">
             Cancel
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={isPending}
-            className="bg-[#7367f0] text-white hover:bg-[#6256e5]"
+            className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
           >
             {isPending ? "Saving..." : isEdit ? "Save Changes" : "Create Drive"}
           </Button>

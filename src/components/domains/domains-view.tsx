@@ -425,7 +425,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
           if (!open) setEditingStudent(null);
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="rounded-2xl sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               Assign Domains & Skills — {editingStudent?.name}

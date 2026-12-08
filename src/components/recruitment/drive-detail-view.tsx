@@ -490,11 +490,16 @@ export function DriveDetailView({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label className="text-xs">Target Round</Label>
                   <Select value={targetRoundId} onValueChange={(v) => setTargetRoundId(v ?? "")}>
-                    <SelectTrigger className="bg-white">
-                      <SelectValue placeholder="Select round" />
+                    <SelectTrigger className="w-full min-w-0 bg-white">
+                      <SelectValue className="truncate">
+                        {(() => {
+                          const r = drive.rounds.find((item) => item.id === targetRoundId);
+                          return r ? `${r.roundOrder}. ${r.name}` : "Select round";
+                        })()}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {drive.rounds.map((r) => (
@@ -506,14 +511,16 @@ export function DriveDetailView({
                   </Select>
                 </div>
 
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label className="text-xs">Result Status</Label>
                   <Select
                     value={targetResult}
                     onValueChange={(v) => setTargetResult((v ?? "PENDING") as RoundResult)}
                   >
-                    <SelectTrigger className="bg-white">
-                      <SelectValue />
+                    <SelectTrigger className="w-full min-w-0 bg-white">
+                      <SelectValue className="truncate">
+                        {ROUND_RESULT_META[targetResult].label}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {ROUND_RESULTS.map((res) => (
@@ -1247,7 +1254,7 @@ export function DriveDetailView({
           if (!open) setJourneyApp(null);
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="rounded-2xl sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               Recruitment Journey — {journeyApp?.studentName}
