@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3,
   BriefcaseBusiness,
   FileSpreadsheet,
   GraduationCap,
@@ -41,7 +40,6 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "STATUS - Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Recruitment Drives", href: "/recruitment", icon: Target },
   { label: "Domains & Skills", href: "/domains", icon: Layers },
-  { label: "STATISTICS", href: "/statistics", icon: BarChart3 },
   { label: "PLACED", href: "/placed", icon: BriefcaseBusiness },
   { label: "NON_PLACED", href: "/non-placed", icon: Users },
   { label: "NOT_INTERESTED", href: "/not-interested", icon: UserX },

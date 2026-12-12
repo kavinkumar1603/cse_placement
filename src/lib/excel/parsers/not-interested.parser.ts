@@ -9,7 +9,7 @@ import {
 } from "@/lib/excel/normalizers";
 import type { RawSheetData } from "@/lib/excel/read-workbook";
 import { resolveHeaderMap } from "@/lib/excel/sheet-config";
-import { buildRawRecord, getCell, isValidEmail } from "./helpers";
+import { buildRawRecord, getCell, isValidEmail, normalizeEmail } from "./helpers";
 import type {
   ImportRowError,
   ParsedStudentImportRow,
@@ -41,13 +41,13 @@ export function parseNotInterestedSheet(
     const dob = normalizeDate(getCell(cells, headerMap, "dob"));
     if (!dob.valid) rowErrors.push("Invalid DOB format");
 
-    const tenth = normalizePercentage(getCell(cells, headerMap, "tenthPercent"));
+    const tenth = normalizePercentage(getCell(cells, headerMap, "tenthPercent"), { isFraction: true });
     if (!tenth.valid) rowErrors.push("Invalid 10th % (must be 0–100)");
 
-    const twelfth = normalizePercentage(getCell(cells, headerMap, "twelfthPercent"));
+    const twelfth = normalizePercentage(getCell(cells, headerMap, "twelfthPercent"), { isFraction: true });
     if (!twelfth.valid) rowErrors.push("Invalid 12th % (must be 0–100)");
 
-    const diploma = normalizePercentage(getCell(cells, headerMap, "diplomaPercent"));
+    const diploma = normalizePercentage(getCell(cells, headerMap, "diplomaPercent"), { isFraction: true });
     if (!diploma.valid) rowErrors.push("Invalid Diploma % (must be 0–100)");
 
     const cgpa = normalizeCgpa(getCell(cells, headerMap, "cgpa"));
@@ -59,10 +59,10 @@ export function parseNotInterestedSheet(
     const mobile = normalizeMobile(getCell(cells, headerMap, "mobileNo"));
     if (!mobile.valid) rowErrors.push("Student Mobile No must be 10 digits");
 
-    const altMobile = normalizeMobile(getCell(cells, headerMap, "altMobileNo"));
-    if (!altMobile.valid) rowErrors.push("Alternate Mobile No must be 10 digits");
+    const altMobileRaw = normalizeMobile(getCell(cells, headerMap, "altMobileNo"));
+    const altMobileValue = altMobileRaw.valid ? altMobileRaw.value : null;
 
-    const email = normalizeText(getCell(cells, headerMap, "email")) || null;
+    const email = normalizeEmail(getCell(cells, headerMap, "email"));
     if (email && !isValidEmail(email)) {
       rowErrors.push("Invalid Email Id");
     }
@@ -90,7 +90,7 @@ export function parseNotInterestedSheet(
       category: null,
       hosteller_dayscholar: null,
       mobile_no: mobile.value,
-      alt_mobile_no: altMobile.value,
+      alt_mobile_no: altMobileValue,
       official_email: email,
       personal_email: null,
       address: normalizeText(getCell(cells, headerMap, "address")) || null,

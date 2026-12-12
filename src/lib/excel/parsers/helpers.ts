@@ -25,6 +25,13 @@ export function buildRawRecord(
   return record;
 }
 
+export function normalizeEmail(value: unknown): string | null {
+  const raw = normalizeText(value);
+  if (!raw) return null;
+  // Remove accidental whitespace inside email addresses (e.g. "name. s2023cse@sece.ac.in")
+  return raw.replace(/\s+/g, "");
+}
+
 export function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
