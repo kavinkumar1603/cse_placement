@@ -1,17 +1,43 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
 import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
 import { getActiveBatch } from "@/services/batch.service";
-import { createOffer, deleteOffer, updateOffer } from "@/services/placement.service";
+import {
+  createOffer,
+  deleteOffer,
+  listOfferFormOptions,
+  updateOffer,
+  type OfferFormOptions,
+} from "@/services/placement.service";
 
-export interface OfferActionResult {
+export interface OfferActionResult<T = undefined> {
   success: boolean;
   error?: string;
+  data?: T;
+}
+
+export async function getOfferFormOptionsAction(): Promise<
+  OfferActionResult<OfferFormOptions>
+> {
+  await requireStaff();
+  const activeBatch = await getActiveBatch();
+  if (!activeBatch) {
+    return { success: true, data: { students: [], companies: [] } };
+  }
+  const options = await listOfferFormOptions(activeBatch.id);
+  return { success: true, data: options };
 }
 
 function revalidatePlacementRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
   revalidatePath("/placed");
   revalidatePath("/non-placed");
   revalidatePath("/not-interested");

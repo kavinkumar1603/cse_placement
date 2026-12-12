@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import {
   Award,
   BriefcaseBusiness,
@@ -14,15 +15,24 @@ import {
   UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { deleteOfferAction } from "@/app/(dashboard)/placed/actions";
+import { deleteOfferAction, getOfferFormOptionsAction } from "@/app/(dashboard)/placed/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
-import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
-import { OfferFormDialog } from "@/components/placement/offer-form-dialog";
+import { invalidateCompanyStudentsCache } from "@/components/placement/company-detail-drawer";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
+
+const OfferFormDialog = dynamic(
+  () => import("@/components/placement/offer-form-dialog").then((m) => m.OfferFormDialog),
+  { ssr: false }
+);
+const ConfirmDialog = dynamic(
+  () => import("@/components/layout/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false }
+);
+import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,10 +53,12 @@ import type {
 
 interface PlacedViewProps {
   students: PlacedStudentRow[];
-  options: OfferFormOptions;
+  options?: OfferFormOptions;
   canDelete: boolean;
   batchYear: number;
 }
+
+const PLACED_PAGE_SIZE = 20;
 
 function formatOfferPackage(offer: PlacedOfferItem | undefined): string {
   if (!offer) return "—";
@@ -58,14 +70,19 @@ function formatOfferPackage(offer: PlacedOfferItem | undefined): string {
 
 export function PlacedView({
   students,
-  options,
+  options: initialOptions,
   canDelete,
   batchYear,
 }: PlacedViewProps) {
   const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [page, setPage] = useState(1);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
+  const [offerOptions, setOfferOptions] = useState<OfferFormOptions | null>(
+    initialOptions ?? null
+  );
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingOffer, setEditingOffer] = useState<{
     studentId: string;
@@ -78,20 +95,52 @@ export function PlacedView({
   } | null>(null);
   const [isDeleting, startDelete] = useTransition();
 
+  const ensureOfferOptionsLoaded = async () => {
+    if (offerOptions) return;
+    const res = await getOfferFormOptionsAction();
+    if (res.success && res.data) {
+      setOfferOptions(res.data);
+    }
+  };
+
+  const openAddOfferDialog = () => {
+    setIsAddOpen(true);
+    void ensureOfferOptionsLoaded();
+  };
+
+  const openEditOfferDialog = (payload: {
+    studentId: string;
+    studentName: string;
+    offer: PlacedOfferItem;
+  }) => {
+    setEditingOffer(payload);
+    void ensureOfferOptionsLoaded();
+  };
+
   const filteredStudents = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return students.filter((student) => {
       if (sectionFilter !== "ALL" && student.section !== sectionFilter) return false;
       if (!q) return true;
-      const companies = student.offers.map((o) => o.companyName.toLowerCase()).join(" ");
+      for (const o of student.offers) {
+        if (o.companyName.toLowerCase().includes(q)) return true;
+      }
       return (
         student.name.toLowerCase().includes(q) ||
         student.registerNo.toLowerCase().includes(q) ||
-        (student.rollNo ?? "").toLowerCase().includes(q) ||
-        companies.includes(q)
+        (student.rollNo ?? "").toLowerCase().includes(q)
       );
     });
-  }, [students, sectionFilter, search]);
+  }, [students, sectionFilter, deferredSearch]);
+
+  const totalItems = filteredStudents.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PLACED_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * PLACED_PAGE_SIZE;
+  const paginatedStudents = useMemo(
+    () => filteredStudents.slice(startIndex, startIndex + PLACED_PAGE_SIZE),
+    [filteredStudents, startIndex]
+  );
 
   const toggleExpand = (studentId: string) => {
     setExpandedIds((prev) => {
@@ -113,6 +162,7 @@ export function PlacedView({
         toast.error(result.error ?? "Failed to delete offer.");
         return;
       }
+      invalidateCompanyStudentsCache();
       toast.success("Offer deleted.");
       setDeletingOffer(null);
     });
@@ -147,7 +197,7 @@ export function PlacedView({
             />
             <Button
               type="button"
-              onClick={() => setIsAddOpen(true)}
+              onClick={openAddOfferDialog}
               className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
             >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -209,13 +259,22 @@ export function PlacedView({
               <Input
                 type="search"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setPage(1);
+                  setSearch(e.target.value);
+                }}
                 placeholder="Search student or company..."
                 aria-label="Search placed students or company"
                 className="pl-9"
               />
             </div>
-            <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
+            <SectionTabs
+              value={sectionFilter}
+              onValueChange={(val) => {
+                setPage(1);
+                setSectionFilter(val);
+              }}
+            />
           </div>
         </CardHeader>
 
@@ -246,7 +305,7 @@ export function PlacedView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                {filteredStudents.map((student) => {
+                {paginatedStudents.map((student) => {
                   const primaryOffer = student.offers[0];
                   const hasMultiple = student.offers.length > 1;
                   const isExpanded = expandedIds.has(student.studentId);
@@ -315,7 +374,7 @@ export function PlacedView({
                                 variant="ghost"
                                 size="sm"
                                 onClick={() =>
-                                  setEditingOffer({
+                                  openEditOfferDialog({
                                     studentId: student.studentId,
                                     studentName: student.name,
                                     offer: primaryOffer,
@@ -387,7 +446,7 @@ export function PlacedView({
                                               variant="ghost"
                                               size="sm"
                                               onClick={() =>
-                                                setEditingOffer({
+                                                openEditOfferDialog({
                                                   studentId: student.studentId,
                                                   studentName: student.name,
                                                   offer,
@@ -428,38 +487,52 @@ export function PlacedView({
                 })}
               </TableBody>
             </Table>
+            <PaginationBar
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startIndex={startIndex}
+              pageSize={PLACED_PAGE_SIZE}
+              onPageChange={setPage}
+            />
             </div>
           )}
         </CardContent>
       </Card>
 
-      <OfferFormDialog
-        open={isAddOpen}
-        onOpenChange={setIsAddOpen}
-        options={options}
-      />
+      {isAddOpen && (
+        <OfferFormDialog
+          open={isAddOpen}
+          onOpenChange={setIsAddOpen}
+          options={offerOptions ?? { students: [], companies: [] }}
+        />
+      )}
 
-      <OfferFormDialog
-        open={Boolean(editingOffer)}
-        onOpenChange={(open) => {
-          if (!open) setEditingOffer(null);
-        }}
-        options={options}
-        editingOffer={editingOffer}
-      />
+      {editingOffer && (
+        <OfferFormDialog
+          open={Boolean(editingOffer)}
+          onOpenChange={(open) => {
+            if (!open) setEditingOffer(null);
+          }}
+          options={offerOptions ?? { students: [], companies: [] }}
+          editingOffer={editingOffer}
+        />
+      )}
 
-      <ConfirmDialog
-        open={Boolean(deletingOffer)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingOffer(null);
-        }}
-        title="Delete Placement Offer"
-        description={`Are you sure you want to delete the offer (${deletingOffer?.label})?`}
-        confirmLabel="Delete Offer"
-        variant="destructive"
-        isLoading={isDeleting}
-        onConfirm={handleConfirmDelete}
-      />
+      {deletingOffer && (
+        <ConfirmDialog
+          open={Boolean(deletingOffer)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingOffer(null);
+          }}
+          title="Delete Placement Offer"
+          description={`Are you sure you want to delete the offer (${deletingOffer?.label})?`}
+          confirmLabel="Delete Offer"
+          variant="destructive"
+          isLoading={isDeleting}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }

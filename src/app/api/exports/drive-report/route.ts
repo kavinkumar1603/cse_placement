@@ -28,6 +28,8 @@ const requestSchema = z.object({
   previewOnly: z.boolean().default(false),
 });
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const auth = await requireStaffApi();
   if (auth.errorResponse) return auth.errorResponse;
@@ -71,6 +73,7 @@ export async function POST(request: Request) {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${result.fileName}"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

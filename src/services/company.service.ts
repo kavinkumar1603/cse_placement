@@ -1,5 +1,11 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
+import type { Database } from "@/types/database";
 
 export interface CompanyStatisticRow {
   companyId: string;
@@ -47,10 +53,67 @@ function toLpa(amount: number | null, unit: string | null): number | null {
   return Number(amount.toFixed(2));
 }
 
-export async function listCompanyStatistics(
+async function fetchCompanyStatisticsWithClient(
+  supabase: SupabaseClient<Database>,
   batchId: string
 ): Promise<CompanyStatisticsResult> {
-  const supabase = await createClient();
+  const rpcName = "get_company_statistics";
+  let rpcData: unknown = null;
+  let rpcError: { code?: string; message?: string } | null = null;
+
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, { p_batch_id: batchId });
+    rpcData = res.data;
+    rpcError = res.error;
+    if (rpcError && isMissingRpcError(rpcError)) {
+      markRpcMissing(rpcName);
+    }
+  }
+
+  if (!rpcError && rpcData && typeof rpcData === "object" && !Array.isArray(rpcData)) {
+    const payload = rpcData as {
+      companies?: CompanyStatisticRow[];
+      overview?: StatisticsOverview;
+    };
+    if (Array.isArray(payload.companies) && payload.overview) {
+      return {
+        companies: payload.companies.map((c) => ({
+          companyId: c.companyId,
+          companyName: c.companyName,
+          totalOffers: Number(c.totalOffers ?? 0),
+          uniqueStudents: Number(c.uniqueStudents ?? 0),
+          highestPackageLpa:
+            c.highestPackageLpa !== null && c.highestPackageLpa !== undefined
+              ? Number(c.highestPackageLpa)
+              : null,
+          averagePackageLpa:
+            c.averagePackageLpa !== null && c.averagePackageLpa !== undefined
+              ? Number(c.averagePackageLpa)
+              : null,
+        })),
+        overview: {
+          totalOffers: Number(payload.overview.totalOffers ?? 0),
+          uniqueStudentsPlaced: Number(payload.overview.uniqueStudentsPlaced ?? 0),
+          companiesVisited: Number(payload.overview.companiesVisited ?? 0),
+          highestPackageLpa:
+            payload.overview.highestPackageLpa !== null &&
+            payload.overview.highestPackageLpa !== undefined
+              ? Number(payload.overview.highestPackageLpa)
+              : null,
+          averagePackageLpa:
+            payload.overview.averagePackageLpa !== null &&
+            payload.overview.averagePackageLpa !== undefined
+              ? Number(payload.overview.averagePackageLpa)
+              : null,
+          multiOfferStudents: Number(payload.overview.multiOfferStudents ?? 0),
+        },
+      };
+    }
+  }
+
+  if (rpcError && !isMissingRpcError(rpcError)) {
+    // Fall through to standard queries
+  }
 
   const [summaryRes, offersRes] = await Promise.all([
     supabase
@@ -137,6 +200,25 @@ export async function listCompanyStatistics(
       multiOfferStudents,
     },
   };
+}
+
+const getCachedCompanyStatistics = unstable_cache(
+  async (batchId: string) => fetchCompanyStatisticsWithClient(createAdminClient(), batchId),
+  ["company-statistics-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.statistics] }
+);
+
+export async function listCompanyStatistics(
+  batchId: string
+): Promise<CompanyStatisticsResult> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedCompanyStatistics(batchId);
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchCompanyStatisticsWithClient(await createClient(), batchId);
 }
 
 export async function getCompanyOfferStudents(

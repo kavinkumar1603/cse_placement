@@ -7,7 +7,7 @@ import { requireStaff } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveBatch } from "@/services/batch.service";
-import { listDomains, listStudentsWithDomains } from "@/services/domain.service";
+import { listDomains } from "@/services/domain.service";
 import { getRecruitmentDriveDetail } from "@/services/recruitment.service";
 
 export default async function DriveDetailPage({
@@ -22,24 +22,15 @@ export default async function DriveDetailPage({
     createClient(),
   ]);
 
-  const drive = await getRecruitmentDriveDetail(driveId);
+  const [drive, domains, companiesRes] = await Promise.all([
+    getRecruitmentDriveDetail(driveId),
+    listDomains(activeBatch?.id),
+    supabase.from("companies").select("id, name").order("name", { ascending: true }),
+  ]);
+
   if (!drive) {
     notFound();
   }
-
-  const [domains, companiesRes, initialEligible] = await Promise.all([
-    listDomains(activeBatch?.id),
-    supabase.from("companies").select("id, name").order("name", { ascending: true }),
-    activeBatch
-      ? listStudentsWithDomains(activeBatch.id, {
-          domainIds: drive.requiredDomains.map((d) => d.id),
-          matchMode: drive.domainMatchMode,
-          minCgpa: drive.minCgpa ?? undefined,
-          maxArrears: drive.maxArrears ?? undefined,
-          statuses: ["non_placed", "interested"],
-        })
-      : Promise.resolve([]),
-  ]);
 
   return (
     <div className="space-y-6">
@@ -60,7 +51,6 @@ export default async function DriveDetailPage({
         drive={drive}
         domains={domains}
         companies={companiesRes.data ?? []}
-        initialMatchingStudents={initialEligible}
       />
     </div>
   );

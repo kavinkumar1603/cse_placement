@@ -11,18 +11,12 @@ import { DEFAULT_BATCH_YEAR, SECTIONS } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
 import {
-  getOverview,
-  getPercentage,
-  getSectionSummary,
+  getDashboardSummary,
   type PlacementOverviewData,
   type PlacementPercentageData,
   type SectionSummaryResult,
 } from "@/services/dashboard.service";
-import { listDomains } from "@/services/domain.service";
-import {
-  getRecruitmentDashboardStats,
-  listRecruitmentDrives,
-} from "@/services/recruitment.service";
+import { getRecruitmentDashboardOverview } from "@/services/recruitment.service";
 
 const EMPTY_OVERVIEW: PlacementOverviewData = {
   totalStudents: 0,
@@ -59,49 +53,42 @@ const EMPTY_SUMMARY: SectionSummaryResult = {
   },
 };
 
-async function RecruitmentOverviewSection({ batchId }: { batchId: string | null }) {
-  const [recruitmentStats, drives, domains] = batchId
-    ? await Promise.all([
-        getRecruitmentDashboardStats(batchId),
-        listRecruitmentDrives(batchId),
-        listDomains(batchId),
-      ])
-    : [
-        {
-          activeDrivesCount: 0,
-          totalApplications: 0,
-          uniqueStudentsInRecruitment: 0,
-          totalEliminations: 0,
-          roundWiseSelections: [],
-          companyWiseFinalSelections: [],
-        },
-        [],
-        [],
-      ];
-
-  return <RecruitmentOverviewPanel stats={recruitmentStats} drives={drives} domains={domains} />;
-}
-
-export default async function DashboardPage() {
-  const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
-  const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
-
-  const [summary, overview, percentageData] = activeBatch
-    ? await Promise.all([
-        getSectionSummary(activeBatch.id),
-        getOverview(activeBatch.id),
-        getPercentage(activeBatch.id),
-      ])
-    : [EMPTY_SUMMARY, EMPTY_OVERVIEW, EMPTY_PERCENTAGE];
-
+function DashboardCoreSkeleton() {
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="STATUS — Placement Dashboard"
-        description={`Department of CSE placement overview for Batch ${batchYear}.`}
-        actions={<ExportStatusButton />}
-      />
+      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-28 rounded-2xl" />
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Skeleton className="h-[340px] rounded-2xl lg:col-span-7" />
+        <Skeleton className="h-[340px] rounded-2xl lg:col-span-5" />
+      </div>
+      <Skeleton className="h-64 w-full rounded-2xl" />
+    </div>
+  );
+}
 
+async function DashboardCoreSection({
+  batchId,
+  batchYear,
+}: {
+  batchId: string | null;
+  batchYear: number;
+}) {
+  const { summary, overview, percentageData } = batchId
+    ? await getDashboardSummary(batchId)
+    : {
+        summary: EMPTY_SUMMARY,
+        overview: EMPTY_OVERVIEW,
+        percentageData: EMPTY_PERCENTAGE,
+      };
+
+  return (
+    <>
       {overview.missingStatus > 0 && (
         <div
           role="alert"
@@ -157,9 +144,48 @@ export default async function DashboardPage() {
       />
 
       <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
+    </>
+  );
+}
+
+async function RecruitmentOverviewSection({ batchId }: { batchId: string | null }) {
+  const { stats, drives, domains } = batchId
+    ? await getRecruitmentDashboardOverview(batchId)
+    : {
+        stats: {
+          activeDrivesCount: 0,
+          totalApplications: 0,
+          uniqueStudentsInRecruitment: 0,
+          totalEliminations: 0,
+          roundWiseSelections: [],
+          companyWiseFinalSelections: [],
+        },
+        drives: [],
+        domains: [],
+      };
+
+  return <RecruitmentOverviewPanel stats={stats} drives={drives} domains={domains} />;
+}
+
+export default async function DashboardPage() {
+  const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
+  const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
+  const batchId = activeBatch?.id ?? null;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="STATUS — Placement Dashboard"
+        description={`Department of CSE placement overview for Batch ${batchYear}.`}
+        actions={<ExportStatusButton />}
+      />
+
+      <Suspense fallback={<DashboardCoreSkeleton />}>
+        <DashboardCoreSection batchId={batchId} batchYear={batchYear} />
+      </Suspense>
 
       <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
-        <RecruitmentOverviewSection batchId={activeBatch?.id ?? null} />
+        <RecruitmentOverviewSection batchId={batchId} />
       </Suspense>
     </div>
   );

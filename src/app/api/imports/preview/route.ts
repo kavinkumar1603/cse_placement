@@ -16,6 +16,8 @@ const previewOptionsSchema = z.object({
   cgpaSemester: z.coerce.number().int().min(1).max(8).default(5),
 });
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const auth = await requireStaffApi();
   if (auth.errorResponse) return auth.errorResponse;

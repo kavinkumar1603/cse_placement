@@ -1,19 +1,36 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle2, Eye, GraduationCap, Pencil, RefreshCw, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
-import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
-import { EditAspirationsDialog } from "@/components/students/edit-aspirations-dialog";
-import { StatusChangeDialog } from "@/components/students/status-change-dialog";
-import { StudentFormDialog } from "@/components/students/student-form-dialog";
-import { StudentProfileDrawer } from "@/components/students/student-profile-drawer";
+
+const ConfirmDialog = dynamic(
+  () => import("@/components/layout/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false }
+);
+const EditAspirationsDialog = dynamic(
+  () => import("@/components/students/edit-aspirations-dialog").then((m) => m.EditAspirationsDialog),
+  { ssr: false }
+);
+const StatusChangeDialog = dynamic(
+  () => import("@/components/students/status-change-dialog").then((m) => m.StatusChangeDialog),
+  { ssr: false }
+);
+const StudentFormDialog = dynamic(
+  () => import("@/components/students/student-form-dialog").then((m) => m.StudentFormDialog),
+  { ssr: false }
+);
+const StudentProfileDrawer = dynamic(
+  () => import("@/components/students/student-profile-drawer").then((m) => m.StudentProfileDrawer),
+  { ssr: false }
+);
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +51,7 @@ export function NotInterestedView({
 }: NotInterestedViewProps) {
   const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
   const [aspirationSearch, setAspirationSearch] = useState("");
+  const deferredAspirationSearch = useDeferredValue(aspirationSearch);
 
   const [viewingStudent, setViewingStudent] = useState<StudentListItem | null>(null);
   const [editingStudent, setEditingStudent] = useState<StudentListItem | null>(null);
@@ -43,13 +61,13 @@ export function NotInterestedView({
   const [isDeleting, startDelete] = useTransition();
 
   const filteredStudents = useMemo(() => {
-    const q = aspirationSearch.trim().toLowerCase();
+    const q = deferredAspirationSearch.trim().toLowerCase();
     return students.filter((student) => {
       if (sectionFilter !== "ALL" && student.section !== sectionFilter) return false;
       if (q && !(student.aspirations ?? "").toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [students, sectionFilter, aspirationSearch]);
+  }, [students, sectionFilter, deferredAspirationSearch]);
 
   const handleConfirmDelete = () => {
     if (!deletingStudent) return;
@@ -64,7 +82,13 @@ export function NotInterestedView({
     });
   };
 
-  const columns: DataTableColumn<StudentListItem>[] = [
+  const searchableText = useCallback(
+    (row: StudentListItem) =>
+      `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.aspirations ?? ""}`,
+    []
+  );
+
+  const columns = useMemo<DataTableColumn<StudentListItem>[]>(() => [
     {
       id: "section",
       header: "Section",
@@ -216,7 +240,7 @@ export function NotInterestedView({
         </div>
       ),
     },
-  ];
+  ], [canDelete]);
 
   const withAspirationsCount = useMemo(
     () => students.filter((s) => Boolean(s.aspirations?.trim())).length,
@@ -288,9 +312,7 @@ export function NotInterestedView({
             columns={columns}
             getRowKey={(row) => row.id}
             searchPlaceholder="Search by name, roll no, or register no..."
-            searchableText={(row) =>
-              `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.aspirations ?? ""}`
-            }
+            searchableText={searchableText}
             filterSlot={
               <Input
                 type="search"
@@ -307,56 +329,67 @@ export function NotInterestedView({
         </CardContent>
       </Card>
 
-      <EditAspirationsDialog
-        student={aspirationsStudent}
-        onOpenChange={(open) => {
-          if (!open) setAspirationsStudent(null);
-        }}
-      />
+      {aspirationsStudent && (
+        <EditAspirationsDialog
+          student={aspirationsStudent}
+          onOpenChange={(open) => {
+            if (!open) setAspirationsStudent(null);
+          }}
+        />
+      )}
 
-      <StudentFormDialog
-        open={Boolean(editingStudent)}
-        onOpenChange={(open) => {
-          if (!open) setEditingStudent(null);
-        }}
-        student={editingStudent}
-      />
+      {editingStudent && (
+        <StudentFormDialog
+          open={Boolean(editingStudent)}
+          onOpenChange={(open) => {
+            if (!open) setEditingStudent(null);
+          }}
+          student={editingStudent}
+        />
+      )}
 
-      <StudentProfileDrawer
-        student={viewingStudent}
-        canDelete={canDelete}
-        onOpenChange={(open) => {
-          if (!open) setViewingStudent(null);
-        }}
-        onEdit={(s) => {
-          setViewingStudent(null);
-          setEditingStudent(s);
-        }}
-        onChangeStatus={(s) => {
-          setViewingStudent(null);
-          setStatusStudent(s);
-        }}
-      />
+      {viewingStudent && (
+        <StudentProfileDrawer
+          key={viewingStudent.id}
+          student={viewingStudent}
+          canDelete={canDelete}
+          onOpenChange={(open) => {
+            if (!open) setViewingStudent(null);
+          }}
+          onEdit={(s) => {
+            setViewingStudent(null);
+            setEditingStudent(s);
+          }}
+          onChangeStatus={(s) => {
+            setViewingStudent(null);
+            setStatusStudent(s);
+          }}
+        />
+      )}
 
-      <StatusChangeDialog
-        student={statusStudent}
-        onOpenChange={(open) => {
-          if (!open) setStatusStudent(null);
-        }}
-      />
+      {statusStudent && (
+        <StatusChangeDialog
+          student={statusStudent}
+          onOpenChange={(open) => {
+            if (!open) setStatusStudent(null);
+          }}
+        />
+      )}
 
-      <ConfirmDialog
-        open={Boolean(deletingStudent)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingStudent(null);
-        }}
-        title="Delete Student"
-        description={`Are you sure you want to permanently delete ${deletingStudent?.name} (${deletingStudent?.registerNo})?`}
-        confirmLabel="Delete Student"
-        variant="destructive"
-        isLoading={isDeleting}
-        onConfirm={handleConfirmDelete}
-      />
+      {deletingStudent && (
+        <ConfirmDialog
+          open={Boolean(deletingStudent)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingStudent(null);
+          }}
+          title="Delete Student"
+          description={`Are you sure you want to permanently delete ${deletingStudent?.name} (${deletingStudent?.registerNo})?`}
+          confirmLabel="Delete Student"
+          variant="destructive"
+          isLoading={isDeleting}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }

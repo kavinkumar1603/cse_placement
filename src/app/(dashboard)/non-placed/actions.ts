@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
 import {
   statusChangeSchema,
@@ -9,6 +10,10 @@ import {
   type StudentFormInput,
 } from "@/lib/validations/student";
 import { getActiveBatch } from "@/services/batch.service";
+import {
+  getStudentRecruitmentHistory,
+  type StudentRecruitmentHistorySummary,
+} from "@/services/recruitment.service";
 import {
   createStudent,
   deleteStudent,
@@ -25,6 +30,12 @@ export interface StudentActionResult<T = undefined> {
 }
 
 function revalidateStudentRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
   revalidatePath("/non-placed");
   revalidatePath("/placed");
   revalidatePath("/not-interested");
@@ -44,6 +55,26 @@ export async function getStudentDetailAction(
     return { success: false, error: "Student not found." };
   }
   return { success: true, data: detail };
+}
+
+export async function getStudentFullProfileAction(studentId: string): Promise<
+  StudentActionResult<{
+    detail: StudentDetail | null;
+    recruitmentHistory: StudentRecruitmentHistorySummary;
+  }>
+> {
+  await requireStaff();
+  if (!studentId) {
+    return { success: false, error: "Invalid student ID." };
+  }
+  const [detail, recruitmentHistory] = await Promise.all([
+    getStudentById(studentId),
+    getStudentRecruitmentHistory(studentId),
+  ]);
+  return {
+    success: true,
+    data: { detail, recruitmentHistory },
+  };
 }
 
 export async function createStudentAction(

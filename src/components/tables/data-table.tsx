@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { EmptyState } from "@/components/layout/empty-state";
-import { Button } from "@/components/ui/button";
+import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -43,6 +43,11 @@ interface DataTableProps<TData> {
 
 type SortDirection = "asc" | "desc";
 
+const NUMERIC_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 export function DataTable<TData>({
   data,
   columns,
@@ -64,6 +69,7 @@ export function DataTable<TData>({
   const [page, setPage] = useState(1);
 
   const activeSearch = searchValue !== undefined ? searchValue : internalSearch;
+  const deferredSearch = useDeferredValue(activeSearch);
 
   const handleSearch = (value: string) => {
     setPage(1);
@@ -75,12 +81,12 @@ export function DataTable<TData>({
   };
 
   const filteredData = useMemo(() => {
-    const query = activeSearch.trim().toLowerCase();
+    const query = deferredSearch.trim().toLowerCase();
     if (!query || !searchableText) {
       return data;
     }
     return data.filter((row) => searchableText(row).toLowerCase().includes(query));
-  }, [data, activeSearch, searchableText]);
+  }, [data, deferredSearch, searchableText]);
 
   const sortedData = useMemo(() => {
     if (!sortColumnId) {
@@ -102,10 +108,7 @@ export function DataTable<TData>({
         return sortDirection === "asc" ? aVal - bVal : bVal - aVal;
       }
 
-      const comparison = String(aVal).localeCompare(String(bVal), undefined, {
-        numeric: true,
-        sensitivity: "base",
-      });
+      const comparison = NUMERIC_COLLATOR.compare(String(aVal), String(bVal));
       return sortDirection === "asc" ? comparison : -comparison;
     });
   }, [filteredData, columns, sortColumnId, sortDirection]);
@@ -234,37 +237,14 @@ export function DataTable<TData>({
             </Table>
           </div>
 
-          <div className="flex flex-col items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground sm:flex-row">
-            <span>
-              Showing {startIndex + 1}–{Math.min(startIndex + pageSize, totalItems)} of{" "}
-              {totalItems}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage <= 1}
-              >
-                <ChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />
-                Previous
-              </Button>
-              <span className="tabular-nums">
-                Page {currentPage} of {totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage >= totalPages}
-              >
-                Next
-                <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            startIndex={startIndex}
+            pageSize={pageSize}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </div>

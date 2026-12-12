@@ -6,9 +6,8 @@ import { ArrowRight, ChevronDown, ChevronUp, Pencil, RefreshCw, Trash2 } from "l
 import { toast } from "sonner";
 import {
   deleteStudentAction,
-  getStudentDetailAction,
+  getStudentFullProfileAction,
 } from "@/app/(dashboard)/non-placed/actions";
-import { getStudentRecruitmentHistoryAction } from "@/app/(dashboard)/recruitment/actions";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +33,20 @@ interface StudentProfileDrawerProps {
   onChangeStatus: (student: StudentListItem) => void;
 }
 
+const profileCache = new Map<
+  string,
+  { detail: StudentDetail | null; recruitmentHistory: StudentRecruitmentHistorySummary | null; fetchedAt: number }
+>();
+const PROFILE_CACHE_TTL_MS = 30_000;
+
+export function invalidateStudentProfileCache(studentId?: string) {
+  if (studentId) {
+    profileCache.delete(studentId);
+    return;
+  }
+  profileCache.clear();
+}
+
 function DetailRow({ label, value }: { label: string; value: string | number | null | undefined }) {
   return (
     <div className="flex justify-between gap-4 py-1 text-sm">
@@ -50,11 +63,26 @@ export function StudentProfileDrawer({
   onEdit,
   onChangeStatus,
 }: StudentProfileDrawerProps) {
-  const [detail, setDetail] = useState<StudentDetail | null>(null);
-  const [recruitmentHistory, setRecruitmentHistory] =
-    useState<StudentRecruitmentHistorySummary | null>(null);
-  const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState<{
+    studentId: string;
+    detail: StudentDetail | null;
+    recruitmentHistory: StudentRecruitmentHistorySummary | null;
+  } | null>(() => {
+    if (!student) return null;
+    const cached = profileCache.get(student.id);
+    if (cached && Date.now() - cached.fetchedAt < PROFILE_CACHE_TTL_MS) {
+      return {
+        studentId: student.id,
+        detail: cached.detail,
+        recruitmentHistory: cached.recruitmentHistory,
+      };
+    }
+    return null;
+  });
+  const [expandedState, setExpandedState] = useState<{
+    studentId: string;
+    appId: string | null;
+  } | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [isDeleting, startDelete] = useTransition();
 
@@ -64,16 +92,35 @@ export function StudentProfileDrawer({
     }
     let active = true;
     const load = async () => {
-      setLoading(true);
-      setExpandedAppId(null);
-      const [result, histResult] = await Promise.all([
-        getStudentDetailAction(student.id),
-        getStudentRecruitmentHistoryAction(student.id),
-      ]);
+      const cached = profileCache.get(student.id);
+      if (cached && Date.now() - cached.fetchedAt < PROFILE_CACHE_TTL_MS) {
+        await Promise.resolve();
+        if (active) {
+          setFetched({
+            studentId: student.id,
+            detail: cached.detail,
+            recruitmentHistory: cached.recruitmentHistory,
+          });
+        }
+        return;
+      }
+      const result = await getStudentFullProfileAction(student.id);
       if (active) {
-        setDetail(result.data ?? null);
-        setRecruitmentHistory(histResult.data ?? null);
-        setLoading(false);
+        const nextDetail = result.data?.detail ?? null;
+        const nextHistory = result.data?.recruitmentHistory ?? null;
+        if (profileCache.size >= 100) {
+          profileCache.clear();
+        }
+        profileCache.set(student.id, {
+          detail: nextDetail,
+          recruitmentHistory: nextHistory,
+          fetchedAt: Date.now(),
+        });
+        setFetched({
+          studentId: student.id,
+          detail: nextDetail,
+          recruitmentHistory: nextHistory,
+        });
       }
     };
     void load();
@@ -81,6 +128,17 @@ export function StudentProfileDrawer({
       active = false;
     };
   }, [student]);
+
+  const loading = Boolean(student && fetched?.studentId !== student.id);
+  const detail = student && fetched?.studentId === student.id ? fetched.detail : null;
+  const recruitmentHistory =
+    student && fetched?.studentId === student.id ? fetched.recruitmentHistory : null;
+  const expandedAppId =
+    student && expandedState?.studentId === student.id ? expandedState.appId : null;
+  const setExpandedAppId = (appId: string | null) => {
+    if (!student) return;
+    setExpandedState({ studentId: student.id, appId });
+  };
 
   const handleDelete = () => {
     if (!student) return;
@@ -90,6 +148,7 @@ export function StudentProfileDrawer({
         toast.error(result.error ?? "Unable to delete student.");
         return;
       }
+      profileCache.delete(student.id);
       toast.success("Student deleted.");
       setConfirmDeleteOpen(false);
       onOpenChange(false);

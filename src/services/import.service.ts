@@ -178,14 +178,40 @@ export async function previewImportWorkbook(
   checkDuplicates(nonPlacedRows, "NON_PLACED");
   checkDuplicates(notInterestedRows, "NOT_INTERESTED");
 
-  // Query DB for existing students, statuses, and companies
+  // Query DB only for what this workbook actually needs
   const supabase = await createClient();
+  const incomingRegisterNos = Array.from(
+    new Set([
+      ...nonPlacedRows.map((r) => r.register_no),
+      ...notInterestedRows.map((r) => r.register_no),
+      ...placedRows.map((r) => r.register_no),
+    ])
+  );
+
+  const needAllRollNos = cgpaRows.length > 0;
+  const studentsQuery = needAllRollNos
+    ? supabase
+        .from("students")
+        .select("register_no, roll_no, student_status(status)")
+        .eq("batch_id", batchId)
+    : incomingRegisterNos.length > 0
+      ? (() => {
+          const base = supabase
+            .from("students")
+            .select("register_no, roll_no, student_status(status)")
+            .eq("batch_id", batchId);
+          return incomingRegisterNos.length <= 200
+            ? base.in("register_no", incomingRegisterNos)
+            : base;
+        })()
+      : null;
+
+  const companiesQuery =
+    placedRows.length > 0 ? supabase.from("companies").select("name") : null;
+
   const [studentsRes, companiesRes] = await Promise.all([
-    supabase
-      .from("students")
-      .select("register_no, roll_no, name, student_status(status)")
-      .eq("batch_id", batchId),
-    supabase.from("companies").select("name"),
+    studentsQuery ?? Promise.resolve({ data: [] as Array<{ register_no: string; roll_no: string | null; student_status: { status: PlacementStatus } | Array<{ status: PlacementStatus }> | null }> }),
+    companiesQuery ?? Promise.resolve({ data: [] as Array<{ name: string }> }),
   ]);
 
   const dbStatusByReg = new Map<string, PlacementStatus>();
@@ -306,13 +332,15 @@ export async function previewImportWorkbook(
 export async function confirmImport(
   batchId: string,
   payload: ConfirmImportPayload,
-  actorId: string
+  actorId: string,
+  actorName?: string | null
 ): Promise<{
   importBatchId: string;
   totalRows: number;
   successRows: number;
   errorRows: number;
   status: "completed" | "partial" | "failed";
+  historyItem: ImportHistoryItem;
 }> {
   const supabase = await createClient();
   const { parsedData, errors, cgpaSemester, conflictStrategy, statusResolutions } = payload;
@@ -323,16 +351,30 @@ export async function confirmImport(
     return conflictStrategy === "keep_existing";
   };
 
-  // Load existing student statuses if any keep_existing resolution applies
-  const { data: existingStudents } = await supabase
-    .from("students")
-    .select("register_no, student_status(status)")
-    .eq("batch_id", batchId);
+  // Load existing student statuses only for incoming register numbers
+  const incomingRegNos = Array.from(
+    new Set([
+      ...parsedData.nonPlacedRows.map((r) => r.register_no),
+      ...parsedData.notInterestedRows.map((r) => r.register_no),
+      ...parsedData.placedRows.map((r) => r.register_no),
+    ])
+  );
 
   const existingStatusMap = new Map<string, PlacementStatus>();
-  for (const s of existingStudents ?? []) {
-    const st = Array.isArray(s.student_status) ? s.student_status[0] : s.student_status;
-    if (st?.status) existingStatusMap.set(s.register_no, st.status);
+  if (incomingRegNos.length > 0) {
+    const baseQuery = supabase
+      .from("students")
+      .select("register_no, student_status(status)")
+      .eq("batch_id", batchId);
+    const { data: existingStudents } =
+      incomingRegNos.length <= 200
+        ? await baseQuery.in("register_no", incomingRegNos)
+        : await baseQuery;
+
+    for (const s of existingStudents ?? []) {
+      const st = Array.isArray(s.student_status) ? s.student_status[0] : s.student_status;
+      if (st?.status) existingStatusMap.set(s.register_no, st.status);
+    }
   }
 
   const resolveStudentRows = (rows: ParsedStudentImportRow[]) =>
@@ -428,38 +470,44 @@ export async function confirmImport(
       status,
       imported_by: actorId,
     })
-    .select("id")
+    .select("id, created_at")
     .single();
 
   if (batchError || !batchRow) {
     throw new Error("Unable to record import batch history.");
   }
 
+  const sideWrites: PromiseLike<unknown>[] = [
+    supabase.from("audit_logs").insert({
+      actor_id: actorId,
+      action: "excel.import",
+      entity_type: "import_batches",
+      entity_id: batchRow.id,
+      details: {
+        file_name: payload.fileName,
+        sheets: sheetsProcessed,
+        success_rows: successRows,
+        error_rows: errorRows,
+      },
+    }),
+  ];
+
   if (errors.length > 0) {
-    await supabase.from("import_errors").insert(
-      errors.map((err) => ({
-        import_batch_id: batchRow.id,
-        sheet_name: err.sheetName,
-        row_number: err.rowNumber,
-        identifier: err.identifier,
-        error_message: err.errorMessage,
-        raw_data: err.rawData as Json,
-      }))
+    sideWrites.push(
+      supabase.from("import_errors").insert(
+        errors.map((err) => ({
+          import_batch_id: batchRow.id,
+          sheet_name: err.sheetName,
+          row_number: err.rowNumber,
+          identifier: err.identifier,
+          error_message: err.errorMessage,
+          raw_data: err.rawData as Json,
+        }))
+      )
     );
   }
 
-  await supabase.from("audit_logs").insert({
-    actor_id: actorId,
-    action: "excel.import",
-    entity_type: "import_batches",
-    entity_id: batchRow.id,
-    details: {
-      file_name: payload.fileName,
-      sheets: sheetsProcessed,
-      success_rows: successRows,
-      error_rows: errorRows,
-    },
-  });
+  await Promise.all(sideWrites);
 
   return {
     importBatchId: batchRow.id,
@@ -467,6 +515,17 @@ export async function confirmImport(
     successRows,
     errorRows,
     status,
+    historyItem: {
+      id: batchRow.id,
+      fileName: payload.fileName,
+      sheetsProcessed,
+      totalRows,
+      successRows,
+      errorRows,
+      status,
+      createdAt: batchRow.created_at,
+      importedByName: actorName ?? null,
+    },
   };
 }
 

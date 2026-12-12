@@ -1,10 +1,16 @@
+import "server-only";
+
 import ExcelJS from "exceljs";
 import type { PlacementStatus, Section } from "@/constants";
-import { listAcademicRecords } from "@/services/academic.service";
-import { listCompanyStatistics } from "@/services/company.service";
-import { getPercentage, getSectionSummary } from "@/services/dashboard.service";
-import { listPlacedStudentsWithOffers } from "@/services/placement.service";
-import { listStudents } from "@/services/student.service";
+import { listAcademicRecords, type CgpaStudentRow } from "@/services/academic.service";
+import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
+import {
+  getDashboardSummary,
+  type PlacementPercentageData,
+  type SectionSummaryResult,
+} from "@/services/dashboard.service";
+import { listPlacedStudentsWithOffers, type PlacedStudentRow } from "@/services/placement.service";
+import { listStudents, type StudentListItem } from "@/services/student.service";
 
 export type ExportSheetKind =
   | "status"
@@ -107,7 +113,8 @@ function applyRowBorders(row: ExcelJS.Row, colCount: number) {
 async function addStatusSheet(
   workbook: ExcelJS.Workbook,
   batchId: string,
-  batchYear: number
+  batchYear: number,
+  prefetched?: { summary: SectionSummaryResult; percentage: PlacementPercentageData }
 ) {
   const sheet = workbook.addWorksheet("STATUS");
   const headers = [
@@ -123,10 +130,12 @@ async function addStatusSheet(
   addTitleBlock(sheet, batchYear, "PLACEMENT STATUS SUMMARY", headers.length);
   styleHeaderRow(sheet, 6, headers, widths);
 
-  const [summary, percentage] = await Promise.all([
-    getSectionSummary(batchId),
-    getPercentage(batchId),
-  ]);
+  const { summary, percentage } = prefetched
+    ? prefetched
+    : await getDashboardSummary(batchId).then((res) => ({
+        summary: res.summary,
+        percentage: res.percentageData,
+      }));
 
   summary.rows.forEach((r, idx) => {
     const row = sheet.getRow(7 + idx);
@@ -171,14 +180,15 @@ async function addStatusSheet(
 async function addStatisticsSheet(
   workbook: ExcelJS.Workbook,
   batchId: string,
-  filters: ExportFilters
+  filters: ExportFilters,
+  prefetched?: CompanyStatisticsResult
 ) {
   const sheet = workbook.addWorksheet("STATISTICS");
   const headers = ["S No", "Name of the Company", "Total Offers"];
   const widths = [10, 38, 16];
   styleHeaderRow(sheet, 1, headers, widths);
 
-  const { companies } = await listCompanyStatistics(batchId);
+  const { companies } = prefetched ?? (await listCompanyStatistics(batchId));
   const filtered = filters.company
     ? companies.filter((c) =>
         c.companyName.toLowerCase().includes(filters.company!.toLowerCase())
@@ -206,7 +216,8 @@ async function addPlacedSheet(
   batchId: string,
   batchYear: number,
   filters: ExportFilters,
-  templateOnly = false
+  templateOnly = false,
+  prefetched?: PlacedStudentRow[]
 ) {
   const sheet = workbook.addWorksheet("PLACED");
   const headers = [
@@ -230,7 +241,7 @@ async function addPlacedSheet(
 
   if (templateOnly) return;
 
-  let students = await listPlacedStudentsWithOffers(batchId);
+  let students = prefetched ?? (await listPlacedStudentsWithOffers(batchId));
   if (filters.section && filters.section !== "ALL") {
     students = students.filter((s) => s.section === filters.section);
   }
@@ -273,7 +284,8 @@ async function addNonPlacedSheet(
   batchId: string,
   batchYear: number,
   filters: ExportFilters,
-  templateOnly = false
+  templateOnly = false,
+  prefetched?: StudentListItem[]
 ) {
   const sheet = workbook.addWorksheet("NON_PLACED");
   const headers = [
@@ -313,13 +325,15 @@ async function addNonPlacedSheet(
       ? [filters.status]
       : ["non_placed", "interested"];
 
-  const students = await listStudents(batchId, {
-    statuses,
-    section: filters.section,
-    minCgpa: filters.minCgpa,
-    maxCgpa: filters.maxCgpa,
-    arrearStatus: filters.arrearStatus,
-  });
+  const students =
+    prefetched ??
+    (await listStudents(batchId, {
+      statuses,
+      section: filters.section,
+      minCgpa: filters.minCgpa,
+      maxCgpa: filters.maxCgpa,
+      arrearStatus: filters.arrearStatus,
+    }));
 
   students.forEach((s, idx) => {
     const row = sheet.getRow(6 + idx);
@@ -355,7 +369,8 @@ async function addNotInterestedSheet(
   batchId: string,
   batchYear: number,
   filters: ExportFilters,
-  templateOnly = false
+  templateOnly = false,
+  prefetched?: StudentListItem[]
 ) {
   const sheet = workbook.addWorksheet("NOT_INTERESTED");
   const headers = [
@@ -383,10 +398,12 @@ async function addNotInterestedSheet(
 
   if (templateOnly) return;
 
-  const students = await listStudents(batchId, {
-    statuses: ["not_interested"],
-    section: filters.section,
-  });
+  const students =
+    prefetched ??
+    (await listStudents(batchId, {
+      statuses: ["not_interested"],
+      section: filters.section,
+    }));
 
   students.forEach((s, idx) => {
     const row = sheet.getRow(6 + idx);
@@ -416,7 +433,8 @@ async function addCgpaSheet(
   workbook: ExcelJS.Workbook,
   batchId: string,
   filters: ExportFilters,
-  templateOnly = false
+  templateOnly = false,
+  prefetched?: CgpaStudentRow[]
 ) {
   const sheet = workbook.addWorksheet("CGPA");
   const headers = [
@@ -437,7 +455,7 @@ async function addCgpaSheet(
   if (templateOnly) return;
 
   const semester = filters.semester ?? 5;
-  let rows = await listAcademicRecords(batchId, semester);
+  let rows = prefetched ?? (await listAcademicRecords(batchId, semester));
 
   if (filters.section && filters.section !== "ALL") {
     rows = rows.filter((r) => r.section === filters.section);
@@ -498,12 +516,39 @@ export async function generateExportWorkbook(
   } else if (kind === "cgpa") {
     await addCgpaSheet(workbook, batchId, filters);
   } else if (kind === "full") {
-    await addStatusSheet(workbook, batchId, batchYear);
-    await addStatisticsSheet(workbook, batchId, filters);
-    await addPlacedSheet(workbook, batchId, batchYear, filters);
-    await addNonPlacedSheet(workbook, batchId, batchYear, filters);
-    await addNotInterestedSheet(workbook, batchId, batchYear, filters);
-    await addCgpaSheet(workbook, batchId, filters);
+    const nonPlacedStatuses: PlacementStatus[] =
+      filters.status && filters.status !== "ALL"
+        ? [filters.status]
+        : ["non_placed", "interested"];
+
+    const [dashboard, companyStats, placedStudents, nonPlacedStudents, notInterestedStudents, cgpaRows] =
+      await Promise.all([
+        getDashboardSummary(batchId),
+        listCompanyStatistics(batchId),
+        listPlacedStudentsWithOffers(batchId),
+        listStudents(batchId, {
+          statuses: nonPlacedStatuses,
+          section: filters.section,
+          minCgpa: filters.minCgpa,
+          maxCgpa: filters.maxCgpa,
+          arrearStatus: filters.arrearStatus,
+        }),
+        listStudents(batchId, {
+          statuses: ["not_interested"],
+          section: filters.section,
+        }),
+        listAcademicRecords(batchId, filters.semester ?? 5),
+      ]);
+
+    await addStatusSheet(workbook, batchId, batchYear, {
+      summary: dashboard.summary,
+      percentage: dashboard.percentageData,
+    });
+    await addStatisticsSheet(workbook, batchId, filters, companyStats);
+    await addPlacedSheet(workbook, batchId, batchYear, filters, false, placedStudents);
+    await addNonPlacedSheet(workbook, batchId, batchYear, filters, false, nonPlacedStudents);
+    await addNotInterestedSheet(workbook, batchId, batchYear, filters, false, notInterestedStudents);
+    await addCgpaSheet(workbook, batchId, filters, false, cgpaRows);
   } else if (kind === "template") {
     await addNonPlacedSheet(workbook, batchId, batchYear, filters, true);
     await addNotInterestedSheet(workbook, batchId, batchYear, filters, true);

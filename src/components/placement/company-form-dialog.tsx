@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { createCompanyAction, updateCompanyAction } from "@/app/(dashboard)/statistics/actions";
+import { invalidateCompanyStudentsCache } from "@/components/placement/company-detail-drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -67,6 +68,9 @@ export function CompanyFormDialog({ open, onOpenChange, company }: CompanyFormDi
         return;
       }
 
+      if (company) {
+        invalidateCompanyStudentsCache(company.id);
+      }
       toast.success(isEdit ? "Company updated." : "Company added.");
       onOpenChange(false);
     });

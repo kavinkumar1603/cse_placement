@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { Layers, Pencil, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import {
   createDomainAction,
-  filterStudentsByDomainAction,
-  listDomainsAction,
   updateStudentDomainsAction,
 } from "@/app/(dashboard)/domains/actions";
 import { StatusBadge } from "@/components/placement/status-badge";
+import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,14 +46,17 @@ interface DomainsViewProps {
   initialStudents: StudentDomainRow[];
 }
 
+const DOMAINS_PAGE_SIZE = 20;
+
 export function DomainsView({ initialDomains, initialStudents }: DomainsViewProps) {
   const [domains, setDomains] = useState<DomainItem[]>(initialDomains);
-  const [students, setStudents] = useState<StudentDomainRow[]>(initialStudents);
+  const [allStudents, setAllStudents] = useState<StudentDomainRow[]>(initialStudents);
   const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([]);
   const [matchMode, setMatchMode] = useState<DomainMatchMode>("ANY");
   const [section, setSection] = useState<Section | "ALL">("ALL");
   const [search, setSearch] = useState("");
-  const [isFiltering, startFiltering] = useTransition();
+  const deferredSearch = useDeferredValue(search);
+  const [page, setPage] = useState(1);
 
   // Add domain dialog
   const [addDomainOpen, setAddDomainOpen] = useState(false);
@@ -68,33 +70,43 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
   const [editSkillsText, setEditSkillsText] = useState("");
   const [isSavingStudent, startSaveStudent] = useTransition();
 
-  const applyFilters = (
-    nextDomainIds = selectedDomainIds,
-    nextMatchMode = matchMode,
-    nextSection = section,
-    nextSearch = search
-  ) => {
-    startFiltering(async () => {
-      const res = await filterStudentsByDomainAction({
-        domainIds: nextDomainIds,
-        matchMode: nextMatchMode,
-        section: nextSection,
-        search: nextSearch,
-      });
-      if (res.success && res.data) {
-        setStudents(res.data);
-      } else if (res.error) {
-        toast.error(res.error);
+  const filteredStudents = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return allStudents.filter((st) => {
+      if (section !== "ALL" && st.section !== section) return false;
+      if (q) {
+        const matchesSearch =
+          st.name.toLowerCase().includes(q) ||
+          st.registerNo.toLowerCase().includes(q) ||
+          (st.rollNo ?? "").toLowerCase().includes(q);
+        if (!matchesSearch) return false;
       }
+      if (selectedDomainIds.length > 0) {
+        const stDomIds = new Set(st.domains.map((d) => d.id));
+        const matches =
+          matchMode === "ALL"
+            ? selectedDomainIds.every((id) => stDomIds.has(id))
+            : selectedDomainIds.some((id) => stDomIds.has(id));
+        if (!matches) return false;
+      }
+      return true;
     });
-  };
+  }, [allStudents, section, deferredSearch, selectedDomainIds, matchMode]);
+
+  const totalItems = filteredStudents.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / DOMAINS_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * DOMAINS_PAGE_SIZE;
+  const paginatedStudents = useMemo(
+    () => filteredStudents.slice(startIndex, startIndex + DOMAINS_PAGE_SIZE),
+    [filteredStudents, startIndex]
+  );
 
   const toggleFilterDomain = (domainId: string) => {
-    const next = selectedDomainIds.includes(domainId)
-      ? selectedDomainIds.filter((id) => id !== domainId)
-      : [...selectedDomainIds, domainId];
-    setSelectedDomainIds(next);
-    applyFilters(next, matchMode, section, search);
+    setPage(1);
+    setSelectedDomainIds((prev) =>
+      prev.includes(domainId) ? prev.filter((id) => id !== domainId) : [...prev, domainId]
+    );
   };
 
   const handleCreateDomain = () => {
@@ -129,14 +141,25 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
 
   const handleSaveStudentDomains = () => {
     if (!editingStudent) return;
-    const skills = editSkillsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const targetStudentId = editingStudent.id;
+    const targetStudentName = editingStudent.name;
+    const skills = Array.from(
+      new Set(
+        editSkillsText
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
+    const domainLookup = new Map(domains.map((d) => [d.id, d.name]));
+    const updatedDomains = Array.from(new Set(editDomainIds))
+      .map((id) => ({ id, name: domainLookup.get(id) ?? "" }))
+      .filter((d) => d.name)
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     startSaveStudent(async () => {
       const res = await updateStudentDomainsAction({
-        studentId: editingStudent.id,
+        studentId: targetStudentId,
         domainIds: editDomainIds,
         skills,
       });
@@ -144,13 +167,16 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
         toast.error(res.error ?? "Failed to update student domains.");
         return;
       }
-      toast.success(`Updated domains for ${editingStudent.name}.`);
-      setEditingStudent(null);
-      const [refreshedDomains] = await Promise.all([listDomainsAction()]);
-      if (refreshedDomains.success && refreshedDomains.data) {
-        setDomains(refreshedDomains.data);
+      setAllStudents((prev) =>
+        prev.map((st) =>
+          st.id === targetStudentId ? { ...st, domains: updatedDomains, skills } : st
+        )
+      );
+      if (res.data?.domains) {
+        setDomains(res.data.domains);
       }
-      applyFilters();
+      toast.success(`Updated domains for ${targetStudentName}.`);
+      setEditingStudent(null);
     });
   };
 
@@ -213,7 +239,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
         <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base font-bold">
-              Student Domain Assignments ({students.length})
+              Student Domain Assignments ({filteredStudents.length})
             </CardTitle>
             <CardDescription>
               Assign multiple domains and technical skills per student.
@@ -228,9 +254,8 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               <Input
                 value={search}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setSearch(val);
-                  applyFilters(selectedDomainIds, matchMode, section, val);
+                  setPage(1);
+                  setSearch(e.target.value);
                 }}
                 placeholder="Search name or register no..."
                 className="pl-8"
@@ -241,8 +266,8 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               value={matchMode}
               onValueChange={(val) => {
                 const mode = (val ?? "ANY") as DomainMatchMode;
+                setPage(1);
                 setMatchMode(mode);
-                applyFilters(selectedDomainIds, mode, section, search);
               }}
             >
               <SelectTrigger className="w-32">
@@ -258,8 +283,8 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               value={section}
               onValueChange={(val) => {
                 const sec = (val ?? "ALL") as Section | "ALL";
+                setPage(1);
                 setSection(sec);
-                applyFilters(selectedDomainIds, matchMode, sec, search);
               }}
             >
               <SelectTrigger className="w-32">
@@ -280,8 +305,8 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  setPage(1);
                   setSelectedDomainIds([]);
-                  applyFilters([], matchMode, section, search);
                 }}
               >
                 Clear Domains
@@ -305,16 +330,14 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {students.length === 0 ? (
+                {paginatedStudents.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                      {isFiltering
-                        ? "Filtering students..."
-                        : "No students match the selected domain filters."}
+                      No students match the selected domain filters.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  students.map((st) => (
+                  paginatedStudents.map((st) => (
                     <TableRow key={st.id} className="hover:bg-[#fafbfe]">
                       <TableCell className="font-mono text-xs">{st.registerNo}</TableCell>
                       <TableCell>
@@ -375,11 +398,21 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 )}
               </TableBody>
             </Table>
+            {totalItems > 0 && (
+              <PaginationBar
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                startIndex={startIndex}
+                pageSize={DOMAINS_PAGE_SIZE}
+                onPageChange={setPage}
+              />
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Add Domain Dialog */}
+      {addDomainOpen && (
       <Dialog open={addDomainOpen} onOpenChange={setAddDomainOpen}>
         <DialogContent>
           <DialogHeader>
@@ -418,8 +451,9 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      )}
 
-      {/* Edit Student Domains & Skills Dialog */}
+      {editingStudent && (
       <Dialog
         open={Boolean(editingStudent)}
         onOpenChange={(open) => {
@@ -484,6 +518,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      )}
     </div>
   );
 }

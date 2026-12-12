@@ -1,5 +1,11 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 import {
   domainSchema,
   studentDomainsUpdateSchema,
@@ -47,8 +53,32 @@ export interface DomainStudentFilterOptions {
   search?: string;
 }
 
-export async function listDomains(batchId?: string): Promise<DomainItem[]> {
-  const supabase = await createClient();
+export async function fetchDomainsWithClient(
+  supabase: SupabaseClient<Database>,
+  batchId?: string
+): Promise<DomainItem[]> {
+  const rpcName = "list_domain_counts";
+  let rpcData: unknown = null;
+  let rpcError: { code?: string; message?: string } | null = null;
+
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, {
+      p_batch_id: batchId ?? null,
+    });
+    rpcData = res.data;
+    rpcError = res.error;
+    if (rpcError && isMissingRpcError(rpcError)) {
+      markRpcMissing(rpcName);
+    }
+  }
+
+  if (!rpcError && Array.isArray(rpcData)) {
+    return rpcData as unknown as DomainItem[];
+  }
+
+  if (rpcError && !isMissingRpcError(rpcError)) {
+    // Fall through to standard queries
+  }
 
   let assignmentsQuery = supabase.from("student_domains").select(
     `
@@ -117,6 +147,24 @@ export async function listDomains(batchId?: string): Promise<DomainItem[]> {
   }));
 }
 
+const getCachedDomains = unstable_cache(
+  async (batchIdKey: string) =>
+    fetchDomainsWithClient(createAdminClient(), batchIdKey === "__all__" ? undefined : batchIdKey),
+  ["domains-list-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.domains] }
+);
+
+export async function listDomains(batchId?: string): Promise<DomainItem[]> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedDomains(batchId ?? "__all__");
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchDomainsWithClient(await createClient(), batchId);
+}
+
 export async function createDomain(
   input: DomainInput,
   actorId: string
@@ -171,6 +219,9 @@ export async function listStudentsWithDomains(
 ): Promise<StudentDomainRow[]> {
   const supabase = await createClient();
 
+  const hasStatusFilter = Boolean(filters.statuses && filters.statuses.length > 0);
+  const statusSelect = hasStatusFilter ? "student_status!inner ( status )" : "student_status ( status )";
+
   let query = supabase
     .from("students")
     .select(
@@ -192,7 +243,7 @@ export async function listStudentsWithDomains(
         standing_arrears,
         history_of_arrear
       ),
-      student_status ( status ),
+      ${statusSelect},
       student_domains (
         domain_id,
         domains ( id, name )
@@ -202,6 +253,10 @@ export async function listStudentsWithDomains(
     .eq("batch_id", batchId)
     .order("section", { ascending: true })
     .order("register_no", { ascending: true });
+
+  if (hasStatusFilter && filters.statuses) {
+    query = query.in("student_status.status", filters.statuses);
+  }
 
   if (filters.section && filters.section !== "ALL") {
     query = query.eq("section", filters.section);

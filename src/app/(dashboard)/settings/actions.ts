@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin } from "@/lib/permissions";
 import {
   changeStaffRoleSchema,
@@ -24,11 +25,22 @@ export interface AdminActionResult {
   error?: string;
 }
 
-function revalidateAdminRoutes() {
+function revalidateStaffSettingsRoutes() {
   revalidatePath("/settings");
   revalidatePath("/audit-logs");
-  revalidatePath("/dashboard");
-  revalidatePath("/", "layout");
+}
+
+function revalidateActiveBatchRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.batch,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
+  revalidatePath("/settings");
+  revalidatePath("/audit-logs");
+  revalidatePath("/(dashboard)", "layout");
 }
 
 export async function inviteStaffAction(
@@ -46,7 +58,7 @@ export async function inviteStaffAction(
 
   try {
     await inviteStaffUser(parsed.data, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -69,7 +81,7 @@ export async function toggleStaffActiveAction(
 
   try {
     await setStaffActive(parsed.data.staffId, parsed.data.isActive, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -92,7 +104,7 @@ export async function changeStaffRoleAction(
 
   try {
     await changeStaffRole(parsed.data.staffId, parsed.data.role, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -117,7 +129,7 @@ export async function createBatchAction(
 
   try {
     await createBatch(parsed.data.batchYear, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -139,7 +151,7 @@ export async function setActiveBatchAction(
 
   try {
     await setActiveBatch(parsed.data.batchId, admin.userId);
-    revalidateAdminRoutes();
+    revalidateActiveBatchRoutes();
     return { success: true };
   } catch (err) {
     return {
