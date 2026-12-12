@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { changeStudentStatusAction } from "@/app/(dashboard)/non-placed/actions";
+import { invalidateStudentProfileCache } from "@/components/students/student-profile-drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -73,6 +74,7 @@ export function StatusChangeDialog({
         toast.error(result.error ?? "Failed to update status.");
         return;
       }
+      invalidateStudentProfileCache(values.studentId);
       toast.success("Placement status updated.");
       onOpenChange(false);
       onSuccess?.();

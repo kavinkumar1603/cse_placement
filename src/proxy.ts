@@ -40,15 +40,14 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims?.sub ?? null;
 
   const { pathname } = request.nextUrl;
   const isLoginRoute = pathname === LOGIN_PATH;
   const isApiRoute = pathname.startsWith("/api/");
 
-  if (!user) {
+  if (!userId) {
     if (isApiRoute) {
       const unauthorizedResponse = NextResponse.json(
         { error: "Unauthorized" },
@@ -72,13 +71,13 @@ export async function proxy(request: NextRequest) {
 
   // Only query `profiles` in proxy when deciding whether to redirect away from
   // `/login` or `/`. Protected pages and API routes already enforce active staff
-  // status via cached `getCurrentStaff()` in layout/route handlers, avoiding a
+  // status via `getCurrentStaff()` in layout/route handlers, avoiding a
   // duplicate remote `profiles` query on every navigation and API call.
   if (isLoginRoute || pathname === "/") {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role, is_active")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle();
 
     if (profile && profile.is_active && isStaffRole(profile.role)) {

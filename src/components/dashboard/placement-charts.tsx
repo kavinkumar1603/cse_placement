@@ -116,6 +116,7 @@ export function PlacementCharts({
                   stroke="#cbd5e1"
                   strokeWidth={2}
                   fill="transparent"
+                  isAnimationActive={false}
                 />
                 <Area
                   type="monotone"
@@ -124,6 +125,7 @@ export function PlacementCharts({
                   strokeWidth={2.5}
                   fill="url(#placedGradient)"
                   activeDot={{ r: 5, fill: "#22c55e", stroke: "#ffffff", strokeWidth: 2 }}
+                  isAnimationActive={false}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -157,6 +159,7 @@ export function PlacementCharts({
                     innerRadius={62}
                     outerRadius={94}
                     paddingAngle={3}
+                    isAnimationActive={false}
                   >
                     {pieData.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />

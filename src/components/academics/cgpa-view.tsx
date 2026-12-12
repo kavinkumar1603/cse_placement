@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useDeferredValue, useMemo, useRef, useState, useTransition } from "react";
 import { AlertCircle, Check, CheckCircle2, GraduationCap, Loader2, Pencil, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { updateSemesterRecordAction } from "@/app/(dashboard)/cgpa/actions";
+import {
+  getSemesterCgpaEntriesAction,
+  updateSemesterRecordAction,
+} from "@/app/(dashboard)/cgpa/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
@@ -24,7 +26,7 @@ import {
 } from "@/components/ui/select";
 import { ARREAR_STATUSES } from "@/constants";
 import { semesterRecordSchema } from "@/lib/validations/academic";
-import type { CgpaStudentRow } from "@/services/academic.service";
+import type { CgpaStudentRow, SemesterCgpaEntry } from "@/services/academic.service";
 
 interface CgpaViewProps {
   rows: CgpaStudentRow[];
@@ -55,24 +57,121 @@ function ArrearStatusBadge({ status, count }: { status: string | null; count: nu
   );
 }
 
-export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
-  const router = useRouter();
+function ArrearStatusSelectCell({
+  initialValue,
+  disabled,
+  onValueChange,
+}: {
+  initialValue: string;
+  disabled: boolean;
+  onValueChange: (val: string) => void;
+}) {
+  const [val, setVal] = useState(initialValue);
+  return (
+    <Select
+      value={val}
+      onValueChange={(next) => {
+        const resolved = next ?? "No Arrear";
+        setVal(resolved);
+        onValueChange(resolved);
+      }}
+      disabled={disabled}
+    >
+      <SelectTrigger className="h-8 w-40" aria-label="Arrear status">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {ARREAR_STATUSES.map((st) => (
+          <SelectItem key={st} value={st}>
+            {st}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function CgpaView({ rows: initialRows, semester: initialSemester, batchYear }: CgpaViewProps) {
+  const [selectedSemester, setSelectedSemester] = useState<number | null>(null);
+  const semester = selectedSemester ?? initialSemester;
+
+  // Stores fetched or locally edited semester entries keyed by (initialSemester, semester)
+  const [semesterOverrides, setSemesterOverrides] = useState<
+    Record<number, Map<string, SemesterCgpaEntry>>
+  >({});
+
+  const rowsState = useMemo(() => {
+    const semMap = semesterOverrides[semester];
+    if (!semMap) {
+      return initialRows;
+    }
+    return initialRows.map((row) => {
+      const entry = semMap.get(row.studentId);
+      if (!entry) {
+        return {
+          ...row,
+          cgpa: null,
+          arrearStatus: null,
+          standingArrears: 0,
+        };
+      }
+      return {
+        ...row,
+        cgpa: entry.cgpa,
+        arrearStatus: entry.arrearStatus,
+        standingArrears: entry.standingArrears,
+      };
+    });
+  }, [initialRows, semester, semesterOverrides]);
+
   const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
   const [arrearFilter, setArrearFilter] = useState<string>("ALL");
   const [minCgpa, setMinCgpa] = useState("");
   const [maxCgpa, setMaxCgpa] = useState("");
+  const deferredMinCgpa = useDeferredValue(minCgpa);
+  const deferredMaxCgpa = useDeferredValue(maxCgpa);
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draftCgpa, setDraftCgpa] = useState("");
-  const [draftArrearStatus, setDraftArrearStatus] = useState("No Arrear");
-  const [draftStandingArrears, setDraftStandingArrears] = useState("0");
+  const draftRef = useRef({
+    cgpa: "",
+    arrearStatus: "No Arrear",
+    standingArrears: "0",
+  });
   const [isSaving, startSave] = useTransition();
+  const [isLoadingSemester, startSwitchSemester] = useTransition();
+
+  const handleSemesterChange = (nextVal: string | null) => {
+    const nextSem = Number.parseInt(nextVal ?? "5", 10);
+    if (!Number.isInteger(nextSem) || nextSem === semester) return;
+    setEditingId(null);
+    setSelectedSemester(nextSem);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `/cgpa?semester=${nextSem}`);
+    }
+
+    if (nextSem === initialSemester || semesterOverrides[nextSem]) {
+      return;
+    }
+
+    startSwitchSemester(async () => {
+      const res = await getSemesterCgpaEntriesAction(nextSem);
+      if (res.success && res.data) {
+        const nextMap = new Map(res.data.map((e) => [e.studentId, e]));
+        setSemesterOverrides((prev) => ({
+          ...prev,
+          [nextSem]: nextMap,
+        }));
+      } else {
+        toast.error(res.error ?? "Unable to load semester records.");
+      }
+    });
+  };
 
   const filteredRows = useMemo(() => {
-    const min = minCgpa.trim() !== "" ? Number(minCgpa) : null;
-    const max = maxCgpa.trim() !== "" ? Number(maxCgpa) : null;
+    const min = deferredMinCgpa.trim() !== "" ? Number(deferredMinCgpa) : null;
+    const max = deferredMaxCgpa.trim() !== "" ? Number(deferredMaxCgpa) : null;
 
-    return rows.filter((row) => {
+    return rowsState.filter((row) => {
       if (sectionFilter !== "ALL" && row.section !== sectionFilter) return false;
       if (
         arrearFilter !== "ALL" &&
@@ -88,46 +187,77 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
       }
       return true;
     });
-  }, [rows, sectionFilter, arrearFilter, minCgpa, maxCgpa]);
+  }, [rowsState, sectionFilter, arrearFilter, deferredMinCgpa, deferredMaxCgpa]);
 
-  const startEditing = (row: CgpaStudentRow) => {
-    setEditingId(row.studentId);
-    setDraftCgpa(row.cgpa !== null ? String(row.cgpa) : "");
-    setDraftArrearStatus(row.arrearStatus ?? "No Arrear");
-    setDraftStandingArrears(String(row.standingArrears));
-  };
-
-  const cancelEditing = () => {
-    setEditingId(null);
-  };
-
-  const saveEditing = (studentId: string) => {
-    const payload = {
-      studentId,
-      semester,
-      cgpa: draftCgpa,
-      arrearStatus: draftArrearStatus,
-      standingArrears: draftStandingArrears,
+  const startEditing = useCallback((row: CgpaStudentRow) => {
+    draftRef.current = {
+      cgpa: row.cgpa !== null ? String(row.cgpa) : "",
+      arrearStatus: row.arrearStatus ?? "No Arrear",
+      standingArrears: String(row.standingArrears),
     };
+    setEditingId(row.studentId);
+  }, []);
 
-    const parsed = semesterRecordSchema.safeParse(payload);
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0]?.message ?? "Invalid CGPA or arrear value.");
-      return;
-    }
+  const cancelEditing = useCallback(() => {
+    setEditingId(null);
+  }, []);
 
-    startSave(async () => {
-      const result = await updateSemesterRecordAction(parsed.data);
-      if (!result.success) {
-        toast.error(result.error ?? "Unable to save record.");
+  const saveEditing = useCallback(
+    (studentId: string) => {
+      const payload = {
+        studentId,
+        semester,
+        cgpa: draftRef.current.cgpa,
+        arrearStatus: draftRef.current.arrearStatus,
+        standingArrears: draftRef.current.standingArrears,
+      };
+
+      const parsed = semesterRecordSchema.safeParse(payload);
+      if (!parsed.success) {
+        toast.error(parsed.error.issues[0]?.message ?? "Invalid CGPA or arrear value.");
         return;
       }
-      toast.success(`Semester ${semester} record saved.`);
-      setEditingId(null);
-    });
-  };
 
-  const columns: DataTableColumn<CgpaStudentRow>[] = [
+      startSave(async () => {
+        const result = await updateSemesterRecordAction(parsed.data);
+        if (!result.success) {
+          toast.error(result.error ?? "Unable to save record.");
+          return;
+        }
+        const saved = result.data;
+        if (saved) {
+          setSemesterOverrides((prev) => {
+            const baseMap =
+              prev[semester] ??
+              new Map(
+                rowsState.map((r) => [
+                  r.studentId,
+                  {
+                    studentId: r.studentId,
+                    cgpa: r.cgpa,
+                    arrearStatus: r.arrearStatus,
+                    standingArrears: r.standingArrears,
+                  },
+                ])
+              );
+            const nextMap = new Map(baseMap);
+            nextMap.set(studentId, { studentId, ...saved });
+            return { ...prev, [semester]: nextMap };
+          });
+        }
+        toast.success(`Semester ${semester} record saved.`);
+        setEditingId(null);
+      });
+    },
+    [semester, rowsState]
+  );
+
+  const searchableText = useCallback(
+    (row: CgpaStudentRow) => `${row.rollNo ?? ""} ${row.name} ${row.registerNo}`,
+    []
+  );
+
+  const columns = useMemo<DataTableColumn<CgpaStudentRow>[]>(() => [
     {
       id: "rollNo",
       header: "Roll No",
@@ -185,12 +315,15 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         if (editingId === row.studentId) {
           return (
             <Input
+              key={`cgpa-${row.studentId}`}
               type="number"
               step="0.01"
               min="0"
               max="10"
-              value={draftCgpa}
-              onChange={(e) => setDraftCgpa(e.target.value)}
+              defaultValue={draftRef.current.cgpa}
+              onChange={(e) => {
+                draftRef.current.cgpa = e.target.value;
+              }}
               aria-label="CGPA"
               className="ml-auto h-8 w-24 text-right"
               disabled={isSaving}
@@ -210,22 +343,14 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
       cell: (row) => {
         if (editingId === row.studentId) {
           return (
-            <Select
-              value={draftArrearStatus}
-              onValueChange={(v) => setDraftArrearStatus(v ?? "No Arrear")}
+            <ArrearStatusSelectCell
+              key={`arrear-status-${row.studentId}`}
+              initialValue={draftRef.current.arrearStatus}
               disabled={isSaving}
-            >
-              <SelectTrigger className="h-8 w-40" aria-label="Arrear status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ARREAR_STATUSES.map((st) => (
-                  <SelectItem key={st} value={st}>
-                    {st}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onValueChange={(v) => {
+                draftRef.current.arrearStatus = v;
+              }}
+            />
           );
         }
         return <ArrearStatusBadge status={row.arrearStatus} count={row.standingArrears} />;
@@ -240,11 +365,14 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         if (editingId === row.studentId) {
           return (
             <Input
+              key={`standing-${row.studentId}`}
               type="number"
               min="0"
               step="1"
-              value={draftStandingArrears}
-              onChange={(e) => setDraftStandingArrears(e.target.value)}
+              defaultValue={draftRef.current.standingArrears}
+              onChange={(e) => {
+                draftRef.current.standingArrears = e.target.value;
+              }}
               aria-label="Number of standing arrears"
               className="ml-auto h-8 w-20 text-right"
               disabled={isSaving}
@@ -302,20 +430,20 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         );
       },
     },
-  ];
+  ], [semester, editingId, isSaving, startEditing, cancelEditing, saveEditing]);
 
   const avgCgpa = useMemo(() => {
-    const valid = rows.map((r) => r.cgpa).filter((v): v is number => v !== null);
+    const valid = rowsState.map((r) => r.cgpa).filter((v): v is number => v !== null);
     if (valid.length === 0) return "—";
     return (valid.reduce((sum, v) => sum + v, 0) / valid.length).toFixed(2);
-  }, [rows]);
+  }, [rowsState]);
   const zeroArrearsCount = useMemo(
-    () => rows.filter((r) => r.standingArrears === 0).length,
-    [rows]
+    () => rowsState.filter((r) => r.standingArrears === 0).length,
+    [rowsState]
   );
   const withArrearsCount = useMemo(
-    () => rows.filter((r) => r.standingArrears > 0).length,
-    [rows]
+    () => rowsState.filter((r) => r.standingArrears > 0).length,
+    [rowsState]
   );
 
   return (
@@ -325,13 +453,7 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         description={`Batch ${batchYear} semester-wise CGPA and standing arrears (Semester ${semester}).`}
         actions={
           <>
-            <Select
-              value={String(semester)}
-              onValueChange={(val) => {
-                setEditingId(null);
-                router.push(`/cgpa?semester=${val}`);
-              }}
-            >
+            <Select value={String(semester)} onValueChange={handleSemesterChange}>
               <SelectTrigger className="w-40 bg-white" aria-label="Select semester">
                 <SelectValue>{`Semester ${semester}`}</SelectValue>
               </SelectTrigger>
@@ -363,7 +485,7 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title="Total Students"
-            value={rows.length}
+            value={rowsState.length}
             subtitle={`Semester ${semester}`}
             icon={Users}
             tone="blue"
@@ -407,54 +529,55 @@ export function CgpaView({ rows, semester, batchYear }: CgpaViewProps) {
         <CardContent>
           <DataTable
             data={filteredRows}
-        columns={columns}
-        getRowKey={(row) => row.studentId}
-        searchPlaceholder="Search by roll no or name..."
-        searchableText={(row) => `${row.rollNo ?? ""} ${row.name} ${row.registerNo}`}
-        filterSlot={
-          <>
-            <Input
-              type="number"
-              step="0.1"
-              min="0"
-              max="10"
-              value={minCgpa}
-              onChange={(e) => setMinCgpa(e.target.value)}
-              placeholder="Min CGPA"
-              aria-label="Minimum CGPA"
-              className="w-28"
-            />
-            <Input
-              type="number"
-              step="0.1"
-              min="0"
-              max="10"
-              value={maxCgpa}
-              onChange={(e) => setMaxCgpa(e.target.value)}
-              placeholder="Max CGPA"
-              aria-label="Maximum CGPA"
-              className="w-28"
-            />
-            <Select value={arrearFilter} onValueChange={(v) => setArrearFilter(v ?? "ALL")}>
-              <SelectTrigger className="w-44" aria-label="Filter by arrear status">
-                <SelectValue>
-                  {arrearFilter === "ALL" ? "All Arrear Statuses" : arrearFilter}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Arrear Statuses</SelectItem>
-                {ARREAR_STATUSES.map((arrear) => (
-                  <SelectItem key={arrear} value={arrear}>
-                    {arrear}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </>
-        }
-        emptyTitle="No student academic records found"
-        emptyDescription="Add students or import the CGPA Excel sheet to manage semester records."
-      />
+            columns={columns}
+            getRowKey={(row) => row.studentId}
+            isLoading={isLoadingSemester}
+            searchPlaceholder="Search by roll no or name..."
+            searchableText={searchableText}
+            filterSlot={
+              <>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="10"
+                  value={minCgpa}
+                  onChange={(e) => setMinCgpa(e.target.value)}
+                  placeholder="Min CGPA"
+                  aria-label="Minimum CGPA"
+                  className="w-28"
+                />
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="10"
+                  value={maxCgpa}
+                  onChange={(e) => setMaxCgpa(e.target.value)}
+                  placeholder="Max CGPA"
+                  aria-label="Maximum CGPA"
+                  className="w-28"
+                />
+                <Select value={arrearFilter} onValueChange={(v) => setArrearFilter(v ?? "ALL")}>
+                  <SelectTrigger className="w-44" aria-label="Filter by arrear status">
+                    <SelectValue>
+                      {arrearFilter === "ALL" ? "All Arrear Statuses" : arrearFilter}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Arrear Statuses</SelectItem>
+                    {ARREAR_STATUSES.map((arrear) => (
+                      <SelectItem key={arrear} value={arrear}>
+                        {arrear}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
+            }
+            emptyTitle="No student academic records found"
+            emptyDescription="Add students or import the CGPA Excel sheet to manage semester records."
+          />
         </CardContent>
       </Card>
     </div>

@@ -1,5 +1,6 @@
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRpcError } from "@/lib/supabase/rpc";
 import {
   domainSchema,
   studentDomainsUpdateSchema,
@@ -49,6 +50,18 @@ export interface DomainStudentFilterOptions {
 
 export async function listDomains(batchId?: string): Promise<DomainItem[]> {
   const supabase = await createClient();
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc("list_domain_counts", {
+    p_batch_id: batchId ?? null,
+  });
+
+  if (!rpcError && Array.isArray(rpcData)) {
+    return rpcData as unknown as DomainItem[];
+  }
+
+  if (rpcError && !isMissingRpcError(rpcError)) {
+    // Fall through to standard queries
+  }
 
   let assignmentsQuery = supabase.from("student_domains").select(
     `
@@ -171,6 +184,9 @@ export async function listStudentsWithDomains(
 ): Promise<StudentDomainRow[]> {
   const supabase = await createClient();
 
+  const hasStatusFilter = Boolean(filters.statuses && filters.statuses.length > 0);
+  const statusSelect = hasStatusFilter ? "student_status!inner ( status )" : "student_status ( status )";
+
   let query = supabase
     .from("students")
     .select(
@@ -192,7 +208,7 @@ export async function listStudentsWithDomains(
         standing_arrears,
         history_of_arrear
       ),
-      student_status ( status ),
+      ${statusSelect},
       student_domains (
         domain_id,
         domains ( id, name )
@@ -202,6 +218,10 @@ export async function listStudentsWithDomains(
     .eq("batch_id", batchId)
     .order("section", { ascending: true })
     .order("register_no", { ascending: true });
+
+  if (hasStatusFilter && filters.statuses) {
+    query = query.in("student_status.status", filters.statuses);
+  }
 
   if (filters.section && filters.section !== "ALL") {
     query = query.eq("section", filters.section);

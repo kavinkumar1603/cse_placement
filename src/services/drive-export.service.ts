@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import { createClient } from "@/lib/supabase/server";
 import { listStudentsWithDomains, type StudentDomainRow } from "@/services/domain.service";
-import { getRecruitmentDriveDetail } from "@/services/recruitment.service";
 
 export interface DriveReportContactOptions {
   officialEmail: boolean;
@@ -88,18 +88,56 @@ function styleHeaderRow(
 export async function buildDriveReportPreview(
   req: DriveReportRequest
 ): Promise<DriveReportPreviewData | null> {
-  const drive = await getRecruitmentDriveDetail(req.driveId);
-  if (!drive) return null;
+  const supabase = await createClient();
 
-  const matchingStudents = await listStudentsWithDomains(req.batchId, {
-    domainIds: req.domainIds,
-    matchMode: req.matchMode,
-    section: req.section,
-    minCgpa: req.minCgpa,
-    maxArrears: req.maxArrears,
-    skills: req.skills,
-    statuses: req.statuses,
-  });
+  const [driveRes, selectedAppsRes, matchingStudents] = await Promise.all([
+    supabase
+      .from("recruitment_drives")
+      .select(
+        `
+        id,
+        title,
+        job_role,
+        package_amount,
+        package_unit,
+        package_raw,
+        companies ( name ),
+        drive_required_domains (
+          domains ( id, name )
+        )
+      `
+      )
+      .eq("id", req.driveId)
+      .maybeSingle(),
+    supabase
+      .from("drive_applications")
+      .select("student_id")
+      .eq("drive_id", req.driveId)
+      .eq("current_result", "FINALLY_SELECTED"),
+    listStudentsWithDomains(req.batchId, {
+      domainIds: req.domainIds,
+      matchMode: req.matchMode,
+      section: req.section,
+      minCgpa: req.minCgpa,
+      maxArrears: req.maxArrears,
+      skills: req.skills,
+      statuses: req.statuses,
+    }),
+  ]);
+
+  const drive = driveRes.data;
+  if (driveRes.error || !drive) return null;
+
+  const company = Array.isArray(drive.companies) ? drive.companies[0] : drive.companies;
+  const reqDomainsRaw = Array.isArray(drive.drive_required_domains)
+    ? drive.drive_required_domains
+    : [];
+  const requiredDomains: Array<{ id: string; name: string }> = [];
+  for (const link of reqDomainsRaw) {
+    const dom = Array.isArray(link.domains) ? link.domains[0] : link.domains;
+    if (dom) requiredDomains.push({ id: dom.id, name: dom.name });
+  }
+  requiredDomains.sort((a, b) => a.name.localeCompare(b.name));
 
   const selectedSet =
     req.selectedStudentIds && req.selectedStudentIds.length > 0
@@ -111,13 +149,11 @@ export async function buildDriveReportPreview(
     : matchingStudents;
 
   const selectedInDriveIds = new Set(
-    drive.applications
-      .filter((a) => a.currentResult === "FINALLY_SELECTED")
-      .map((a) => a.studentId)
+    (selectedAppsRes.data ?? []).map((a) => a.student_id)
   );
 
   const domainMap = new Map<string, { matchingCount: number; selectedCount: number }>();
-  for (const d of drive.requiredDomains) {
+  for (const d of requiredDomains) {
     domainMap.set(d.name, { matchingCount: 0, selectedCount: 0 });
   }
 
@@ -135,9 +171,9 @@ export async function buildDriveReportPreview(
   }
 
   const pkgDisplay =
-    drive.packageAmount !== null
-      ? `${drive.packageAmount} ${drive.packageUnit}`
-      : drive.packageRaw ?? "—";
+    drive.package_amount !== null
+      ? `${drive.package_amount} ${drive.package_unit}`
+      : drive.package_raw ?? "—";
 
   const criteriaParts: string[] = [];
   if (req.minCgpa !== undefined) criteriaParts.push(`Min CGPA >= ${req.minCgpa}`);
@@ -149,10 +185,10 @@ export async function buildDriveReportPreview(
 
   return {
     driveTitle: drive.title,
-    companyName: drive.companyName,
-    jobRole: drive.jobRole,
+    companyName: company?.name ?? "Unknown Company",
+    jobRole: drive.job_role,
     packageDisplay: pkgDisplay,
-    requiredDomainNames: drive.requiredDomains.map((d) => d.name),
+    requiredDomainNames: requiredDomains.map((d) => d.name),
     matchMode: req.matchMode,
     eligibilitySummary: criteriaParts.length > 0 ? criteriaParts.join(" | ") : "All matching criteria",
     generatedDate: new Date().toISOString().slice(0, 10),

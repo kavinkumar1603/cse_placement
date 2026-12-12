@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { format } from "date-fns";
+import { useCallback, useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
@@ -26,6 +25,21 @@ import type { AuditLogItem } from "@/services/audit.service";
 
 interface AuditLogsViewProps {
   logs: AuditLogItem[];
+}
+
+const AUDIT_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+function formatAuditTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : AUDIT_TIME_FORMATTER.format(date);
 }
 
 export function AuditLogsView({ logs }: AuditLogsViewProps) {
@@ -61,13 +75,19 @@ export function AuditLogsView({ logs }: AuditLogsViewProps) {
     });
   }, [logs, tableFilter, actionFilter, userFilter, fromDate, toDate]);
 
-  const columns: DataTableColumn<AuditLogItem>[] = [
+  const searchableText = useCallback(
+    (row: AuditLogItem) =>
+      `${row.actorName} ${row.actorEmail ?? ""} ${row.action} ${row.entityType} ${row.entityId ?? ""}`,
+    []
+  );
+
+  const columns = useMemo<DataTableColumn<AuditLogItem>[]>(() => [
     {
       id: "createdAt",
       header: "Time",
       cell: (row) => (
         <span className="whitespace-nowrap text-xs text-muted-foreground">
-          {format(new Date(row.createdAt), "dd MMM yyyy, HH:mm:ss")}
+          {formatAuditTime(row.createdAt)}
         </span>
       ),
       sortValue: (row) => row.createdAt,
@@ -123,7 +143,7 @@ export function AuditLogsView({ logs }: AuditLogsViewProps) {
         </Button>
       ),
     },
-  ];
+  ], []);
 
   return (
     <div className="space-y-6">
@@ -137,9 +157,7 @@ export function AuditLogsView({ logs }: AuditLogsViewProps) {
         columns={columns}
         getRowKey={(row) => row.id}
         searchPlaceholder="Search action, user, or record ID..."
-        searchableText={(row) =>
-          `${row.actorName} ${row.actorEmail ?? ""} ${row.action} ${row.entityType} ${row.entityId ?? ""}`
-        }
+        searchableText={searchableText}
         filterSlot={
           <>
             <Select value={tableFilter} onValueChange={(v) => setTableFilter(v ?? "ALL")}>

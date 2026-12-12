@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Award,
   BriefcaseBusiness,
@@ -38,12 +38,16 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
   const [editingCompany, setEditingCompany] = useState<{ id: string; name: string } | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
 
-  const indexedRows = companies.map((company, index) => ({
-    ...company,
-    sNo: index + 1,
-  }));
+  const indexedRows = useMemo(
+    () =>
+      companies.map((company, index) => ({
+        ...company,
+        sNo: index + 1,
+      })),
+    [companies]
+  );
 
-  const columns: DataTableColumn<CompanyStatisticRow & { sNo: number }>[] = [
+  const columns = useMemo<DataTableColumn<CompanyStatisticRow & { sNo: number }>[]>(() => [
     {
       id: "sNo",
       header: "#",
@@ -146,7 +150,7 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
         </div>
       ),
     },
-  ];
+  ], []);
 
   return (
     <div className="space-y-6">
@@ -238,22 +242,27 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
         </CardContent>
       </Card>
 
-      <CompanyDetailDrawer
-        company={selectedCompany}
-        onOpenChange={(open) => {
-          if (!open) setSelectedCompany(null);
-        }}
-      />
+      {selectedCompany && (
+        <CompanyDetailDrawer
+          key={selectedCompany.companyId}
+          company={selectedCompany}
+          onOpenChange={(open) => {
+            if (!open) setSelectedCompany(null);
+          }}
+        />
+      )}
 
-      <CompanyFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
+      {isAddOpen && <CompanyFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} />}
 
-      <CompanyFormDialog
-        open={Boolean(editingCompany)}
-        onOpenChange={(open) => {
-          if (!open) setEditingCompany(null);
-        }}
-        company={editingCompany}
-      />
+      {editingCompany && (
+        <CompanyFormDialog
+          open={Boolean(editingCompany)}
+          onOpenChange={(open) => {
+            if (!open) setEditingCompany(null);
+          }}
+          company={editingCompany}
+        />
+      )}
     </div>
   );
 }

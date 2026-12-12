@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { createOfferAction, updateOfferAction } from "@/app/(dashboard)/placed/actions";
+import { invalidateCompanyStudentsCache } from "@/components/placement/company-detail-drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -107,16 +108,31 @@ export function OfferFormDialog({
 
   const filteredStudents = useMemo(() => {
     const q = studentQuery.trim().toLowerCase();
-    if (!q) return options.students.slice(0, 60);
-    return options.students
-      .filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.registerNo.toLowerCase().includes(q) ||
-          (s.rollNo ?? "").toLowerCase().includes(q)
-      )
-      .slice(0, 60);
-  }, [options.students, studentQuery]);
+    const list = !q
+      ? options.students.slice(0, 60)
+      : options.students
+          .filter(
+            (s) =>
+              s.name.toLowerCase().includes(q) ||
+              s.registerNo.toLowerCase().includes(q) ||
+              (s.rollNo ?? "").toLowerCase().includes(q)
+          )
+          .slice(0, 60);
+
+    if (editingOffer && !list.some((s) => s.id === editingOffer.studentId)) {
+      return [
+        {
+          id: editingOffer.studentId,
+          registerNo: "",
+          rollNo: null,
+          name: editingOffer.studentName,
+          section: "A" as const,
+        },
+        ...list,
+      ];
+    }
+    return list;
+  }, [options.students, studentQuery, editingOffer]);
 
   const onSubmit = (values: OfferFormInput) => {
     startTransition(async () => {
@@ -133,6 +149,7 @@ export function OfferFormDialog({
         return;
       }
 
+      invalidateCompanyStudentsCache();
       toast.success(isEdit ? "Offer updated." : "Placement offer added.");
       onOpenChange(false);
     });
@@ -190,7 +207,7 @@ export function OfferFormDialog({
                   <SelectContent>
                     {filteredStudents.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
-                        {s.registerNo} — {s.name} (Sec {s.section})
+                        {s.registerNo ? `${s.registerNo} — ${s.name} (Sec ${s.section})` : s.name}
                       </SelectItem>
                     ))}
                   </SelectContent>

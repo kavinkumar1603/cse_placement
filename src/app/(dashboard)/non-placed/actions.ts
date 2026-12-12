@@ -10,6 +10,10 @@ import {
 } from "@/lib/validations/student";
 import { getActiveBatch } from "@/services/batch.service";
 import {
+  getStudentRecruitmentHistory,
+  type StudentRecruitmentHistorySummary,
+} from "@/services/recruitment.service";
+import {
   createStudent,
   deleteStudent,
   getStudentById,
@@ -44,6 +48,26 @@ export async function getStudentDetailAction(
     return { success: false, error: "Student not found." };
   }
   return { success: true, data: detail };
+}
+
+export async function getStudentFullProfileAction(studentId: string): Promise<
+  StudentActionResult<{
+    detail: StudentDetail | null;
+    recruitmentHistory: StudentRecruitmentHistorySummary;
+  }>
+> {
+  await requireStaff();
+  if (!studentId) {
+    return { success: false, error: "Invalid student ID." };
+  }
+  const [detail, recruitmentHistory] = await Promise.all([
+    getStudentById(studentId),
+    getStudentRecruitmentHistory(studentId),
+  ]);
+  return {
+    success: true,
+    data: { detail, recruitmentHistory },
+  };
 }
 
 export async function createStudentAction(

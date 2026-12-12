@@ -1,5 +1,7 @@
+import { invalidateStaffProfileCache } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRpcError } from "@/lib/supabase/rpc";
 import {
   inviteStaffSchema,
   type InviteStaffInput,
@@ -61,6 +63,8 @@ export async function inviteStaffUser(
     throw new Error("User invited, but failed to create staff profile.");
   }
 
+  invalidateStaffProfileCache(invited.user.id);
+
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
     action: "staff.invite",
@@ -89,6 +93,8 @@ export async function setStaffActive(
     throw new Error("Unable to update staff status.");
   }
 
+  invalidateStaffProfileCache(staffId);
+
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
     action: isActive ? "staff.reactivate" : "staff.deactivate",
@@ -116,6 +122,8 @@ export async function changeStaffRole(
   if (error) {
     throw new Error("Unable to update staff role.");
   }
+
+  invalidateStaffProfileCache(staffId);
 
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
@@ -172,6 +180,20 @@ export async function createBatch(batchYear: number, actorId: string): Promise<v
 
 export async function setActiveBatch(batchId: string, actorId: string): Promise<void> {
   const supabase = await createClient();
+
+  const { error: rpcError } = await supabase.rpc("set_active_batch", {
+    p_batch_id: batchId,
+    p_actor_id: actorId,
+  });
+
+  if (!rpcError) {
+    invalidateActiveBatchCache();
+    return;
+  }
+
+  if (!isMissingRpcError(rpcError)) {
+    throw new Error("Unable to activate selected batch.");
+  }
 
   const { error: clearError } = await supabase
     .from("batches")

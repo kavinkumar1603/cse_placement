@@ -52,6 +52,9 @@ const IMPORTABLE_SHEETS: ImportableSheetType[] = [
   "CGPA",
 ];
 
+const MAX_PREVIEW_ERRORS_DISPLAY = 100;
+const MAX_CONFLICTS_DISPLAY = 100;
+
 export function ImportsView({
   initialHistory,
   batchYear,
@@ -159,10 +162,14 @@ export function ImportsView({
       setFile(null);
       toast.success(`Imported ${data.successRows} rows successfully.`);
 
-      const histRes = await fetch("/api/imports/history");
-      if (histRes.ok) {
-        const histData = await histRes.json();
-        setHistory(histData.history ?? []);
+      if (data.historyItem) {
+        setHistory((prev) => [data.historyItem as ImportHistoryItem, ...prev]);
+      } else {
+        const histRes = await fetch("/api/imports/history");
+        if (histRes.ok) {
+          const histData = await histRes.json();
+          setHistory(histData.history ?? []);
+        }
       }
     } catch {
       toast.error("Network error while confirming import.");
@@ -475,7 +482,7 @@ export function ImportsView({
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {preview.conflicts.statusConflicts.map((c) => (
+                              {preview.conflicts.statusConflicts.slice(0, MAX_CONFLICTS_DISPLAY).map((c) => (
                                 <TableRow key={`${c.registerNo}-${c.sourceSheet}`}>
                                   <TableCell className="font-mono text-xs">{c.registerNo}</TableCell>
                                   <TableCell>{c.studentName}</TableCell>
@@ -578,7 +585,7 @@ export function ImportsView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {preview.errors.map((err, idx) => (
+                          {preview.errors.slice(0, MAX_PREVIEW_ERRORS_DISPLAY).map((err, idx) => (
                             <TableRow key={`${err.sheetName}-${err.rowNumber}-${idx}`}>
                               <TableCell className="font-medium">{err.sheetName}</TableCell>
                               <TableCell className="text-right tabular-nums">

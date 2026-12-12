@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import { CheckCircle2, Clock, Eye, Pencil, Plus, RefreshCw, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
@@ -44,6 +44,8 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
   const [arrearFilter, setArrearFilter] = useState<string>("ALL");
   const [minCgpa, setMinCgpa] = useState("");
   const [maxCgpa, setMaxCgpa] = useState("");
+  const deferredMinCgpa = useDeferredValue(minCgpa);
+  const deferredMaxCgpa = useDeferredValue(maxCgpa);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentListItem | null>(null);
@@ -53,8 +55,8 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
   const [isDeleting, startDelete] = useTransition();
 
   const filteredStudents = useMemo(() => {
-    const min = minCgpa.trim() !== "" ? Number(minCgpa) : null;
-    const max = maxCgpa.trim() !== "" ? Number(maxCgpa) : null;
+    const min = deferredMinCgpa.trim() !== "" ? Number(deferredMinCgpa) : null;
+    const max = deferredMaxCgpa.trim() !== "" ? Number(deferredMaxCgpa) : null;
 
     return students.filter((student) => {
       if (statusTab !== "ALL" && student.status !== statusTab) return false;
@@ -73,7 +75,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
       }
       return true;
     });
-  }, [students, statusTab, sectionFilter, arrearFilter, minCgpa, maxCgpa]);
+  }, [students, statusTab, sectionFilter, arrearFilter, deferredMinCgpa, deferredMaxCgpa]);
 
   const handleConfirmDelete = () => {
     if (!deletingStudent) return;
@@ -88,7 +90,13 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     });
   };
 
-  const columns: DataTableColumn<StudentListItem>[] = [
+  const searchableText = useCallback(
+    (row: StudentListItem) =>
+      `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.officialEmail ?? ""}`,
+    []
+  );
+
+  const columns = useMemo<DataTableColumn<StudentListItem>[]>(() => [
     {
       id: "rollNo",
       header: "Roll No",
@@ -236,7 +244,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         </div>
       ),
     },
-  ];
+  ], [canDelete]);
 
   const nonPlacedCount = useMemo(
     () => students.filter((s) => s.status === "non_placed").length,
@@ -350,10 +358,8 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
             data={filteredStudents}
         columns={columns}
         getRowKey={(row) => row.id}
-        searchPlaceholder="Search by name, roll no, or register no..."
-        searchableText={(row) =>
-          `${row.name} ${row.registerNo} ${row.rollNo ?? ""} ${row.officialEmail ?? ""}`
-        }
+            searchPlaceholder="Search by name, roll no, or register no..."
+            searchableText={searchableText}
         filterSlot={
           <>
             <Input
@@ -401,51 +407,62 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         </CardContent>
       </Card>
 
-      <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus="non_placed" />
+      {isAddOpen && (
+        <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus="non_placed" />
+      )}
 
-      <StudentFormDialog
-        open={Boolean(editingStudent)}
-        onOpenChange={(open) => {
-          if (!open) setEditingStudent(null);
-        }}
-        student={editingStudent}
-      />
+      {editingStudent && (
+        <StudentFormDialog
+          open={Boolean(editingStudent)}
+          onOpenChange={(open) => {
+            if (!open) setEditingStudent(null);
+          }}
+          student={editingStudent}
+        />
+      )}
 
-      <StudentProfileDrawer
-        student={viewingStudent}
-        canDelete={canDelete}
-        onOpenChange={(open) => {
-          if (!open) setViewingStudent(null);
-        }}
-        onEdit={(s) => {
-          setViewingStudent(null);
-          setEditingStudent(s);
-        }}
-        onChangeStatus={(s) => {
-          setViewingStudent(null);
-          setStatusStudent(s);
-        }}
-      />
+      {viewingStudent && (
+        <StudentProfileDrawer
+          key={viewingStudent.id}
+          student={viewingStudent}
+          canDelete={canDelete}
+          onOpenChange={(open) => {
+            if (!open) setViewingStudent(null);
+          }}
+          onEdit={(s) => {
+            setViewingStudent(null);
+            setEditingStudent(s);
+          }}
+          onChangeStatus={(s) => {
+            setViewingStudent(null);
+            setStatusStudent(s);
+          }}
+        />
+      )}
 
-      <StatusChangeDialog
-        student={statusStudent}
-        onOpenChange={(open) => {
-          if (!open) setStatusStudent(null);
-        }}
-      />
+      {statusStudent && (
+        <StatusChangeDialog
+          student={statusStudent}
+          onOpenChange={(open) => {
+            if (!open) setStatusStudent(null);
+          }}
+        />
+      )}
 
-      <ConfirmDialog
-        open={Boolean(deletingStudent)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingStudent(null);
-        }}
-        title="Delete Student"
-        description={`Are you sure you want to permanently delete ${deletingStudent?.name} (${deletingStudent?.registerNo})?`}
-        confirmLabel="Delete Student"
-        variant="destructive"
-        isLoading={isDeleting}
-        onConfirm={handleConfirmDelete}
-      />
+      {deletingStudent && (
+        <ConfirmDialog
+          open={Boolean(deletingStudent)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingStudent(null);
+          }}
+          title="Delete Student"
+          description={`Are you sure you want to permanently delete ${deletingStudent?.name} (${deletingStudent?.registerNo})?`}
+          confirmLabel="Delete Student"
+          variant="destructive"
+          isLoading={isDeleting}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 }

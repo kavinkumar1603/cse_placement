@@ -34,19 +34,56 @@ function formatPackage(row: CompanyOfferStudentRow): string {
   return row.packageRaw ?? "—";
 }
 
+const companyStudentsCache = new Map<
+  string,
+  { rows: CompanyOfferStudentRow[]; fetchedAt: number }
+>();
+const COMPANY_CACHE_TTL_MS = 30_000;
+
+export function invalidateCompanyStudentsCache(companyId?: string) {
+  if (companyId) {
+    companyStudentsCache.delete(companyId);
+    return;
+  }
+  companyStudentsCache.clear();
+}
+
 export function CompanyDetailDrawer({ company, onOpenChange }: CompanyDetailDrawerProps) {
-  const [rows, setRows] = useState<CompanyOfferStudentRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState<{
+    companyId: string;
+    rows: CompanyOfferStudentRow[];
+  } | null>(() => {
+    if (!company) return null;
+    const cached = companyStudentsCache.get(company.companyId);
+    if (cached && Date.now() - cached.fetchedAt < COMPANY_CACHE_TTL_MS) {
+      return { companyId: company.companyId, rows: cached.rows };
+    }
+    return null;
+  });
 
   useEffect(() => {
     if (!company) return;
     let active = true;
     const load = async () => {
-      setLoading(true);
+      const cached = companyStudentsCache.get(company.companyId);
+      if (cached && Date.now() - cached.fetchedAt < COMPANY_CACHE_TTL_MS) {
+        await Promise.resolve();
+        if (active) {
+          setFetched({ companyId: company.companyId, rows: cached.rows });
+        }
+        return;
+      }
       const result = await getCompanyStudentsAction(company.companyId);
       if (active) {
-        setRows(result.data ?? []);
-        setLoading(false);
+        const nextRows = result.data ?? [];
+        if (companyStudentsCache.size >= 100) {
+          companyStudentsCache.clear();
+        }
+        companyStudentsCache.set(company.companyId, {
+          rows: nextRows,
+          fetchedAt: Date.now(),
+        });
+        setFetched({ companyId: company.companyId, rows: nextRows });
       }
     };
     void load();
@@ -54,6 +91,9 @@ export function CompanyDetailDrawer({ company, onOpenChange }: CompanyDetailDraw
       active = false;
     };
   }, [company]);
+
+  const loading = Boolean(company && fetched?.companyId !== company.companyId);
+  const rows = company && fetched?.companyId === company.companyId ? fetched.rows : [];
 
   return (
     <Sheet open={Boolean(company)} onOpenChange={onOpenChange}>

@@ -39,18 +39,22 @@ export async function createDomainAction(
 
 export async function updateStudentDomainsAction(
   input: StudentDomainsUpdateInput
-): Promise<ActionResult> {
+): Promise<ActionResult<{ domains: DomainItem[] }>> {
   const staff = await requireStaff();
-  const result = await updateStudentDomains(input, staff.userId);
+  const [result, activeBatch] = await Promise.all([
+    updateStudentDomains(input, staff.userId),
+    getActiveBatch(),
+  ]);
   if (!result.success) {
     return { success: false, error: result.error };
   }
+  const domains = await listDomains(activeBatch?.id);
   revalidatePath("/domains");
   revalidatePath("/non-placed");
   revalidatePath("/placed");
   revalidatePath("/recruitment");
   revalidatePath("/dashboard");
-  return { success: true };
+  return { success: true, data: { domains } };
 }
 
 export async function filterStudentsByDomainAction(filters: {

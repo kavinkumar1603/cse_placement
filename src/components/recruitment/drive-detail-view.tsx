@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import {
@@ -28,6 +28,7 @@ import {
 } from "@/app/(dashboard)/recruitment/actions";
 import { DriveFormDialog } from "@/components/recruitment/drive-form-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
+import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,8 +81,10 @@ interface DriveDetailViewProps {
   drive: RecruitmentDriveDetail;
   domains: DomainItem[];
   companies: Array<{ id: string; name: string }>;
-  initialMatchingStudents: StudentDomainRow[];
+  initialMatchingStudents?: StudentDomainRow[];
 }
+
+const DRIVE_PAGE_SIZE = 20;
 
 export function DriveDetailView({
   drive,
@@ -91,6 +94,9 @@ export function DriveDetailView({
 }: DriveDetailViewProps) {
   const router = useRouter();
   const [editDriveOpen, setEditDriveOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("applicants");
+  const [applicantsPage, setApplicantsPage] = useState(1);
+  const [eligiblePage, setEligiblePage] = useState(1);
 
   // Tab 1: Applicants & Round Results
   const [selectedAppIds, setSelectedAppIds] = useState<string[]>([]);
@@ -118,12 +124,115 @@ export function DriveDetailView({
     "non_placed",
     "interested",
   ]);
-  const [matchingStudents, setMatchingStudents] = useState<StudentDomainRow[]>(
-    initialMatchingStudents
+  const [batchStudents, setBatchStudents] = useState<StudentDomainRow[] | null>(
+    initialMatchingStudents ?? null
   );
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [isSearchingStudents, startSearchStudents] = useTransition();
   const [isAddingStudents, startAddStudents] = useTransition();
+
+  const deferredMinCgpa = useDeferredValue(filterMinCgpa);
+  const deferredMaxArrears = useDeferredValue(filterMaxArrears);
+  const deferredSkills = useDeferredValue(filterSkills);
+
+  useEffect(() => {
+    if (activeTab === "eligible" && batchStudents === null) {
+      startSearchStudents(async () => {
+        const res = await findEligibleStudentsForDriveAction({
+          domainIds: [],
+          matchMode: "ANY",
+        });
+        if (res.success && res.data) {
+          setBatchStudents(res.data);
+        } else if (res.error) {
+          toast.error(res.error);
+        }
+      });
+    }
+  }, [activeTab, batchStudents]);
+
+  const matchingStudents = useMemo(() => {
+    if (!batchStudents) return [];
+    const parsedCgpa = deferredMinCgpa.trim() ? Number(deferredMinCgpa) : null;
+    const parsedArrears = deferredMaxArrears.trim()
+      ? Number.parseInt(deferredMaxArrears, 10)
+      : null;
+    const requiredSkills = deferredSkills
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const statusSet = new Set(filterStatuses);
+
+    return batchStudents.filter((st) => {
+      if (filterSection !== "ALL" && st.section !== filterSection) return false;
+      if (statusSet.size > 0 && !statusSet.has(st.status)) return false;
+      if (
+        parsedCgpa !== null &&
+        !Number.isNaN(parsedCgpa) &&
+        (st.cgpa === null || st.cgpa < parsedCgpa)
+      ) {
+        return false;
+      }
+      if (
+        parsedArrears !== null &&
+        !Number.isNaN(parsedArrears) &&
+        st.standingArrears > parsedArrears
+      ) {
+        return false;
+      }
+      if (filterDomainIds.length > 0) {
+        const stDomIds = new Set(st.domains.map((d) => d.id));
+        const matches =
+          matchMode === "ALL"
+            ? filterDomainIds.every((id) => stDomIds.has(id))
+            : filterDomainIds.some((id) => stDomIds.has(id));
+        if (!matches) return false;
+      }
+      if (requiredSkills.length > 0) {
+        const lowerSkills = st.skills.map((s) => s.toLowerCase());
+        const hasSkill = requiredSkills.some((req) =>
+          lowerSkills.some((sk) => sk.includes(req))
+        );
+        if (!hasSkill) return false;
+      }
+      return true;
+    });
+  }, [
+    batchStudents,
+    filterSection,
+    filterStatuses,
+    deferredMinCgpa,
+    deferredMaxArrears,
+    filterDomainIds,
+    matchMode,
+    deferredSkills,
+  ]);
+
+  const selectedAppIdSet = useMemo(() => new Set(selectedAppIds), [selectedAppIds]);
+  const selectedStudentIdSet = useMemo(() => new Set(selectedStudentIds), [selectedStudentIds]);
+  const existingApplicantStudentIds = useMemo(
+    () => new Set(drive.applications.map((a) => a.studentId)),
+    [drive.applications]
+  );
+
+  const applicantsTotal = drive.applications.length;
+  const applicantsTotalPages = Math.max(1, Math.ceil(applicantsTotal / DRIVE_PAGE_SIZE));
+  const currentApplicantsPage = Math.min(applicantsPage, applicantsTotalPages);
+  const applicantsStartIdx = (currentApplicantsPage - 1) * DRIVE_PAGE_SIZE;
+  const paginatedApplications = useMemo(
+    () =>
+      drive.applications.slice(applicantsStartIdx, applicantsStartIdx + DRIVE_PAGE_SIZE),
+    [drive.applications, applicantsStartIdx]
+  );
+
+  const eligibleTotal = matchingStudents.length;
+  const eligibleTotalPages = Math.max(1, Math.ceil(eligibleTotal / DRIVE_PAGE_SIZE));
+  const currentEligiblePage = Math.min(eligiblePage, eligibleTotalPages);
+  const eligibleStartIdx = (currentEligiblePage - 1) * DRIVE_PAGE_SIZE;
+  const paginatedMatchingStudents = useMemo(
+    () => matchingStudents.slice(eligibleStartIdx, eligibleStartIdx + DRIVE_PAGE_SIZE),
+    [matchingStudents, eligibleStartIdx]
+  );
 
   // Tab 3: Rounds Config
   const [newRoundName, setNewRoundName] = useState("");
@@ -141,7 +250,19 @@ export function DriveDetailView({
   const [reportPreview, setReportPreview] = useState<DriveReportPreviewData | null>(null);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
 
-  const existingApplicantStudentIds = new Set(drive.applications.map((a) => a.studentId));
+  const refreshEligibleFromServer = () => {
+    startSearchStudents(async () => {
+      const res = await findEligibleStudentsForDriveAction({
+        domainIds: [],
+        matchMode: "ANY",
+      });
+      if (res.success && res.data) {
+        setBatchStudents(res.data);
+      } else if (res.error) {
+        toast.error(res.error);
+      }
+    });
+  };
 
   const handleBulkOrSingleUpdate = (appIds: string[]) => {
     if (appIds.length === 0) {
@@ -184,34 +305,22 @@ export function DriveDetailView({
     nextSection = filterSection,
     nextStatuses = filterStatuses
   ) => {
-    startSearchStudents(async () => {
-      const parsedCgpa = filterMinCgpa.trim() ? Number(filterMinCgpa) : undefined;
-      const parsedArrears = filterMaxArrears.trim()
-        ? Number.parseInt(filterMaxArrears, 10)
-        : undefined;
-      const skills = filterSkills
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const res = await findEligibleStudentsForDriveAction({
-        domainIds: nextDomains,
-        matchMode: nextMode,
-        section: nextSection,
-        minCgpa: parsedCgpa !== undefined && !Number.isNaN(parsedCgpa) ? parsedCgpa : undefined,
-        maxArrears:
-          parsedArrears !== undefined && !Number.isNaN(parsedArrears)
-            ? parsedArrears
-            : undefined,
-        skills,
-        statuses: nextStatuses,
+    setEligiblePage(1);
+    if (batchStudents === null) {
+      startSearchStudents(async () => {
+        const res = await findEligibleStudentsForDriveAction({
+          domainIds: nextDomains,
+          matchMode: nextMode,
+          section: nextSection,
+          statuses: nextStatuses,
+        });
+        if (res.success && res.data) {
+          setBatchStudents(res.data);
+        } else if (res.error) {
+          toast.error(res.error);
+        }
       });
-      if (res.success && res.data) {
-        setMatchingStudents(res.data);
-      } else if (res.error) {
-        toast.error(res.error);
-      }
-    });
+    }
   };
 
   const handleAddSelectedStudents = () => {
@@ -463,13 +572,13 @@ export function DriveDetailView({
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="applicants" className="space-y-4">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="flex-wrap">
           <TabsTrigger value="applicants">
             Applicants & Results ({drive.applicantsCount})
           </TabsTrigger>
           <TabsTrigger value="eligible">
-            Add Eligible Students ({matchingStudents.length})
+            Add Eligible Students{batchStudents !== null ? ` (${matchingStudents.length})` : ""}
           </TabsTrigger>
           <TabsTrigger value="rounds">
             Configure Rounds ({drive.roundsCount})
@@ -598,8 +707,8 @@ export function DriveDetailView({
                         </TableCell>
                       </TableRow>
                     ) : (
-                      drive.applications.map((app) => {
-                        const checked = selectedAppIds.includes(app.id);
+                      paginatedApplications.map((app) => {
+                        const checked = selectedAppIdSet.has(app.id);
                         const meta = ROUND_RESULT_META[app.currentResult];
                         return (
                           <TableRow key={app.id} className="hover:bg-[#fafbfe]">
@@ -664,6 +773,16 @@ export function DriveDetailView({
                     )}
                   </TableBody>
                 </Table>
+                {applicantsTotal > DRIVE_PAGE_SIZE && (
+                  <PaginationBar
+                    currentPage={currentApplicantsPage}
+                    totalPages={applicantsTotalPages}
+                    totalItems={applicantsTotal}
+                    startIndex={applicantsStartIdx}
+                    pageSize={DRIVE_PAGE_SIZE}
+                    onPageChange={setApplicantsPage}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
@@ -789,12 +908,12 @@ export function DriveDetailView({
                   <div className="flex items-end gap-2">
                     <Button
                       variant="outline"
-                      onClick={() => runStudentFilter()}
+                      onClick={refreshEligibleFromServer}
                       disabled={isSearchingStudents}
                       className="w-full bg-white"
                     >
                       <Search className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                      {isSearchingStudents ? "Filtering..." : "Apply Filters"}
+                      {isSearchingStudents ? "Refreshing..." : "Refresh Students"}
                     </Button>
                   </div>
                 </div>
@@ -874,21 +993,27 @@ export function DriveDetailView({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {matchingStudents.length === 0 ? (
+                    {isSearchingStudents && batchStudents === null ? (
+                      <TableRow>
+                        <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                          Loading eligible students...
+                        </TableCell>
+                      </TableRow>
+                    ) : paginatedMatchingStudents.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
                           No students match the selected domain and eligibility filters.
                         </TableCell>
                       </TableRow>
                     ) : (
-                      matchingStudents.map((st) => {
+                      paginatedMatchingStudents.map((st) => {
                         const alreadyInDrive = existingApplicantStudentIds.has(st.id);
                         return (
                           <TableRow key={st.id}>
                             <TableCell>
                               <Checkbox
                                 disabled={alreadyInDrive}
-                                checked={selectedStudentIds.includes(st.id)}
+                                checked={selectedStudentIdSet.has(st.id)}
                                 onCheckedChange={(c) =>
                                   setSelectedStudentIds((prev) =>
                                     c === true
@@ -934,6 +1059,16 @@ export function DriveDetailView({
                     )}
                   </TableBody>
                 </Table>
+                {eligibleTotal > DRIVE_PAGE_SIZE && (
+                  <PaginationBar
+                    currentPage={currentEligiblePage}
+                    totalPages={eligibleTotalPages}
+                    totalItems={eligibleTotal}
+                    startIndex={eligibleStartIdx}
+                    pageSize={DRIVE_PAGE_SIZE}
+                    onPageChange={setEligiblePage}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
@@ -1200,16 +1335,19 @@ export function DriveDetailView({
       </Tabs>
 
       {/* Edit Drive Dialog */}
-      <DriveFormDialog
-        open={editDriveOpen}
-        onOpenChange={setEditDriveOpen}
-        companies={companies}
-        domains={domains}
-        editingDrive={drive}
-        onSaved={() => router.refresh()}
-      />
+      {editDriveOpen && (
+        <DriveFormDialog
+          open={editDriveOpen}
+          onOpenChange={setEditDriveOpen}
+          companies={companies}
+          domains={domains}
+          editingDrive={drive}
+          onSaved={() => router.refresh()}
+        />
+      )}
 
       {/* Edit Round Dialog */}
+      {editingRound && (
       <Dialog
         open={Boolean(editingRound)}
         onOpenChange={(open) => {
@@ -1246,8 +1384,10 @@ export function DriveDetailView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      )}
 
       {/* Applicant Round Journey Dialog */}
+      {journeyApp && (
       <Dialog
         open={Boolean(journeyApp)}
         onOpenChange={(open) => {
@@ -1292,6 +1432,7 @@ export function DriveDetailView({
           </div>
         </DialogContent>
       </Dialog>
+      )}
     </div>
   );
 }

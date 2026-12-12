@@ -50,7 +50,8 @@ export async function POST(request: Request) {
     const result = await confirmImport(
       activeBatch.id,
       parsed.data as unknown as ConfirmImportPayload,
-      auth.staff.userId
+      auth.staff.userId,
+      auth.staff.profile.full_name
     );
 
     revalidatePath("/dashboard");

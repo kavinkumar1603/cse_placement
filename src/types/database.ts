@@ -923,6 +923,54 @@ export interface Database {
         };
         Returns: undefined;
       };
+      get_dashboard_summary: {
+        Args: {
+          p_batch_id: string;
+        };
+        Returns: Json;
+      };
+      list_domain_counts: {
+        Args: {
+          p_batch_id?: string | null;
+        };
+        Returns: Json;
+      };
+      list_recruitment_drive_summaries: {
+        Args: {
+          p_batch_id: string;
+        };
+        Returns: Json;
+      };
+      get_recruitment_dashboard_overview: {
+        Args: {
+          p_batch_id: string;
+        };
+        Returns: Json;
+      };
+      get_company_statistics: {
+        Args: {
+          p_batch_id: string;
+        };
+        Returns: Json;
+      };
+      upsert_semester_record: {
+        Args: {
+          p_student_id: string;
+          p_semester: number;
+          p_cgpa: number | null;
+          p_arrear_status: string;
+          p_standing_arrears: number;
+          p_actor_id: string;
+        };
+        Returns: undefined;
+      };
+      set_active_batch: {
+        Args: {
+          p_batch_id: string;
+          p_actor_id: string;
+        };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

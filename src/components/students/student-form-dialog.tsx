@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { createStudentAction, updateStudentAction } from "@/app/(dashboard)/non-placed/actions";
+import { invalidateStudentProfileCache } from "@/components/students/student-profile-drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,6 +109,9 @@ export function StudentFormDialog({
         return;
       }
 
+      if (student) {
+        invalidateStudentProfileCache(student.id);
+      }
       toast.success(isEdit ? "Student updated." : "Student created.");
       onOpenChange(false);
     });

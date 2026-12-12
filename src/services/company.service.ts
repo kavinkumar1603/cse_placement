@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRpcError } from "@/lib/supabase/rpc";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
 
 export interface CompanyStatisticRow {
@@ -51,6 +52,56 @@ export async function listCompanyStatistics(
   batchId: string
 ): Promise<CompanyStatisticsResult> {
   const supabase = await createClient();
+
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "get_company_statistics",
+    { p_batch_id: batchId }
+  );
+
+  if (!rpcError && rpcData && typeof rpcData === "object" && !Array.isArray(rpcData)) {
+    const payload = rpcData as {
+      companies?: CompanyStatisticRow[];
+      overview?: StatisticsOverview;
+    };
+    if (Array.isArray(payload.companies) && payload.overview) {
+      return {
+        companies: payload.companies.map((c) => ({
+          companyId: c.companyId,
+          companyName: c.companyName,
+          totalOffers: Number(c.totalOffers ?? 0),
+          uniqueStudents: Number(c.uniqueStudents ?? 0),
+          highestPackageLpa:
+            c.highestPackageLpa !== null && c.highestPackageLpa !== undefined
+              ? Number(c.highestPackageLpa)
+              : null,
+          averagePackageLpa:
+            c.averagePackageLpa !== null && c.averagePackageLpa !== undefined
+              ? Number(c.averagePackageLpa)
+              : null,
+        })),
+        overview: {
+          totalOffers: Number(payload.overview.totalOffers ?? 0),
+          uniqueStudentsPlaced: Number(payload.overview.uniqueStudentsPlaced ?? 0),
+          companiesVisited: Number(payload.overview.companiesVisited ?? 0),
+          highestPackageLpa:
+            payload.overview.highestPackageLpa !== null &&
+            payload.overview.highestPackageLpa !== undefined
+              ? Number(payload.overview.highestPackageLpa)
+              : null,
+          averagePackageLpa:
+            payload.overview.averagePackageLpa !== null &&
+            payload.overview.averagePackageLpa !== undefined
+              ? Number(payload.overview.averagePackageLpa)
+              : null,
+          multiOfferStudents: Number(payload.overview.multiOfferStudents ?? 0),
+        },
+      };
+    }
+  }
+
+  if (rpcError && !isMissingRpcError(rpcError)) {
+    // Fall through to standard queries
+  }
 
   const [summaryRes, offersRes] = await Promise.all([
     supabase

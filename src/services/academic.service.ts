@@ -1,5 +1,6 @@
 import type { Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRpcError } from "@/lib/supabase/rpc";
 import { semesterRecordSchema, type SemesterRecordInput } from "@/lib/validations/academic";
 
 export interface CgpaStudentRow {
@@ -15,6 +16,36 @@ export interface CgpaStudentRow {
   cgpa: number | null;
   arrearStatus: string | null;
   standingArrears: number;
+}
+
+export interface SemesterCgpaEntry {
+  studentId: string;
+  cgpa: number | null;
+  arrearStatus: string | null;
+  standingArrears: number;
+}
+
+export async function listSemesterCgpaEntries(
+  batchId: string,
+  semester: number
+): Promise<SemesterCgpaEntry[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("academic_records")
+    .select("student_id, cgpa, arrear_status, standing_arrears, students!inner(batch_id)")
+    .eq("semester", semester)
+    .eq("students.batch_id", batchId);
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map((rec) => ({
+    studentId: rec.student_id,
+    cgpa: rec.cgpa,
+    arrearStatus: rec.arrear_status,
+    standingArrears: rec.standing_arrears ?? 0,
+  }));
 }
 
 export async function listAcademicRecords(
@@ -47,8 +78,9 @@ export async function listAcademicRecords(
       .order("register_no", { ascending: true }),
     supabase
       .from("academic_records")
-      .select("student_id, cgpa, arrear_status, standing_arrears")
-      .eq("semester", semester),
+      .select("student_id, cgpa, arrear_status, standing_arrears, students!inner(batch_id)")
+      .eq("semester", semester)
+      .eq("students.batch_id", batchId),
   ]);
 
   if (studentsRes.error || !studentsRes.data) {
@@ -93,7 +125,7 @@ export async function listAcademicRecords(
 export async function upsertSemesterRecord(
   input: SemesterRecordInput,
   actorId: string
-): Promise<void> {
+): Promise<{ cgpa: number | null; arrearStatus: string; standingArrears: number }> {
   const parsed = semesterRecordSchema.parse(input);
   const supabase = await createClient();
 
@@ -102,6 +134,23 @@ export async function upsertSemesterRecord(
     parsed.standingArrears !== "" ? Number.parseInt(parsed.standingArrears, 10) : 0;
   const arrearStatus =
     parsed.arrearStatus || (standingArrears > 0 ? "Standing Arrear" : "No Arrear");
+
+  const { error: rpcError } = await supabase.rpc("upsert_semester_record", {
+    p_student_id: parsed.studentId,
+    p_semester: parsed.semester,
+    p_cgpa: numericCgpa,
+    p_arrear_status: arrearStatus,
+    p_standing_arrears: standingArrears,
+    p_actor_id: actorId,
+  });
+
+  if (!rpcError) {
+    return { cgpa: numericCgpa, arrearStatus, standingArrears };
+  }
+
+  if (!isMissingRpcError(rpcError)) {
+    throw new Error("Unable to save semester academic record.");
+  }
 
   const { error: recError } = await supabase.from("academic_records").upsert(
     {
@@ -151,4 +200,6 @@ export async function upsertSemesterRecord(
       standing_arrears: standingArrears,
     },
   });
+
+  return { cgpa: numericCgpa, arrearStatus, standingArrears };
 }

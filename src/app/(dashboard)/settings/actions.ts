@@ -24,11 +24,15 @@ export interface AdminActionResult {
   error?: string;
 }
 
-function revalidateAdminRoutes() {
+function revalidateStaffSettingsRoutes() {
   revalidatePath("/settings");
   revalidatePath("/audit-logs");
-  revalidatePath("/dashboard");
-  revalidatePath("/", "layout");
+}
+
+function revalidateActiveBatchRoutes() {
+  revalidatePath("/settings");
+  revalidatePath("/audit-logs");
+  revalidatePath("/(dashboard)", "layout");
 }
 
 export async function inviteStaffAction(
@@ -46,7 +50,7 @@ export async function inviteStaffAction(
 
   try {
     await inviteStaffUser(parsed.data, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -69,7 +73,7 @@ export async function toggleStaffActiveAction(
 
   try {
     await setStaffActive(parsed.data.staffId, parsed.data.isActive, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -92,7 +96,7 @@ export async function changeStaffRoleAction(
 
   try {
     await changeStaffRole(parsed.data.staffId, parsed.data.role, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -117,7 +121,7 @@ export async function createBatchAction(
 
   try {
     await createBatch(parsed.data.batchYear, admin.userId);
-    revalidateAdminRoutes();
+    revalidateStaffSettingsRoutes();
     return { success: true };
   } catch (err) {
     return {
@@ -139,7 +143,7 @@ export async function setActiveBatchAction(
 
   try {
     await setActiveBatch(parsed.data.batchId, admin.userId);
-    revalidateAdminRoutes();
+    revalidateActiveBatchRoutes();
     return { success: true };
   } catch (err) {
     return {
