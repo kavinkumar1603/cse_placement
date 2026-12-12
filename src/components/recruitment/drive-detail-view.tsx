@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import {
@@ -220,14 +221,22 @@ export function DriveDetailView({
     [drive.applications]
   );
 
-  const applicantsTotal = drive.applications.length;
+  const activeApplications = useMemo(
+    () =>
+      drive.applications.filter(
+        (a) => a.currentResult !== "ELIMINATED" && a.currentResult !== "WITHDRAWN"
+      ),
+    [drive.applications]
+  );
+
+  const applicantsTotal = activeApplications.length;
   const applicantsTotalPages = Math.max(1, Math.ceil(applicantsTotal / DRIVE_PAGE_SIZE));
   const currentApplicantsPage = Math.min(applicantsPage, applicantsTotalPages);
   const applicantsStartIdx = (currentApplicantsPage - 1) * DRIVE_PAGE_SIZE;
   const paginatedApplications = useMemo(
     () =>
-      drive.applications.slice(applicantsStartIdx, applicantsStartIdx + DRIVE_PAGE_SIZE),
-    [drive.applications, applicantsStartIdx]
+      activeApplications.slice(applicantsStartIdx, applicantsStartIdx + DRIVE_PAGE_SIZE),
+    [activeApplications, applicantsStartIdx]
   );
 
   const eligibleTotal = matchingStudents.length;
@@ -580,7 +589,7 @@ export function DriveDetailView({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="flex-wrap">
           <TabsTrigger value="applicants">
-            Applicants & Results ({drive.applicantsCount})
+            Applicants & Results ({activeApplications.length})
           </TabsTrigger>
           <TabsTrigger value="eligible">
             Add Eligible Students{batchStudents !== null ? ` (${matchingStudents.length})` : ""}
@@ -594,13 +603,23 @@ export function DriveDetailView({
         {/* TAB 1: APPLICANTS & ROUND RESULTS */}
         <TabsContent value="applicants" className="space-y-4">
           <Card className="rounded-2xl border border-border bg-white shadow-xs">
-            <CardHeader>
-              <CardTitle className="text-base font-bold">
-                Round-wise Result Management
-              </CardTitle>
-              <CardDescription>
-                Select one or more applicants below to update their round result individually or in bulk. Selecting FINALLY_SELECTED automatically creates a placement offer and marks the student PLACED.
-              </CardDescription>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base font-bold">
+                  Round-wise Result Management
+                </CardTitle>
+                <CardDescription>
+                  Select one or more applicants below to update their round result individually or in bulk. Eliminated students are moved to the Company Round Sheet with their round details.
+                </CardDescription>
+              </div>
+              {drive.eliminatedCount > 0 && (
+                <Link
+                  href="/company-round-sheet"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+                >
+                  {drive.eliminatedCount} Eliminated → Company Round Sheet
+                </Link>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -683,12 +702,12 @@ export function DriveDetailView({
                       <TableHead className="w-10">
                         <Checkbox
                           checked={
-                            drive.applications.length > 0 &&
-                            selectedAppIds.length === drive.applications.length
+                            activeApplications.length > 0 &&
+                            selectedAppIds.length === activeApplications.length
                           }
                           onCheckedChange={(c) =>
                             setSelectedAppIds(
-                              c === true ? drive.applications.map((a) => a.id) : []
+                              c === true ? activeApplications.map((a) => a.id) : []
                             )
                           }
                         />
@@ -705,10 +724,12 @@ export function DriveDetailView({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {drive.applications.length === 0 ? (
+                    {activeApplications.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
-                          No students added to this drive yet. Use the &quot;Add Eligible Students&quot; tab.
+                          {drive.applications.length === 0
+                            ? 'No students added to this drive yet. Use the "Add Eligible Students" tab.'
+                            : "No active applicants remaining in this drive. View eliminated records in the Company Round Sheet."}
                         </TableCell>
                       </TableRow>
                     ) : (
