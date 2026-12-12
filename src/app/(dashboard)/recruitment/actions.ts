@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
 import type {
   AddDriveApplicantsInput,
@@ -46,6 +47,7 @@ export async function createCompanyForRecruitmentAction(input: {
       },
       staff.userId
     );
+    revalidatePlacementCaches([CACHE_TAGS.recruitment, CACHE_TAGS.statistics, CACHE_TAGS.dashboard]);
     revalidatePath("/recruitment");
     revalidatePath("/statistics");
     revalidatePath("/dashboard");
@@ -70,6 +72,7 @@ export async function createDriveAction(
   if (!result.success || !result.driveId) {
     return { success: false, error: result.error };
   }
+  revalidatePlacementCaches([CACHE_TAGS.recruitment]);
   revalidatePath("/recruitment");
   revalidatePath("/dashboard");
   return { success: true, data: { driveId: result.driveId } };
@@ -84,6 +87,7 @@ export async function updateDriveAction(
   if (!result.success) {
     return { success: false, error: result.error };
   }
+  revalidatePlacementCaches([CACHE_TAGS.recruitment]);
   revalidatePath("/recruitment");
   revalidatePath(`/recruitment/${driveId}`);
   revalidatePath("/dashboard");
@@ -152,6 +156,7 @@ export async function addStudentsToDriveAction(
     return { success: false, error: result.error };
   }
   revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePlacementCaches([CACHE_TAGS.recruitment]);
   revalidatePath("/recruitment");
   revalidatePath("/dashboard");
   return {
@@ -172,6 +177,12 @@ export async function updateRoundResultsAction(
     return { success: false, error: result.error };
   }
   revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePlacementCaches([
+    CACHE_TAGS.recruitment,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+  ]);
   revalidatePath("/recruitment");
   revalidatePath("/dashboard");
   revalidatePath("/placed");

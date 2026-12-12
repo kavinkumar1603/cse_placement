@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
 import type {
@@ -31,6 +32,7 @@ export async function createDomainAction(
   if (!result.success) {
     return { success: false, error: result.error };
   }
+  revalidatePlacementCaches([CACHE_TAGS.domains, CACHE_TAGS.recruitment]);
   revalidatePath("/domains");
   revalidatePath("/recruitment");
   revalidatePath("/dashboard");
@@ -48,6 +50,7 @@ export async function updateStudentDomainsAction(
   if (!result.success) {
     return { success: false, error: result.error };
   }
+  revalidatePlacementCaches([CACHE_TAGS.domains, CACHE_TAGS.recruitment]);
   const domains = await listDomains(activeBatch?.id);
   revalidatePath("/domains");
   revalidatePath("/non-placed");

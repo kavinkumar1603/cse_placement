@@ -1,3 +1,5 @@
+import "server-only";
+
 import ExcelJS from "exceljs";
 import type { PlacementStatus, Section } from "@/constants";
 import { listAcademicRecords, type CgpaStudentRow } from "@/services/academic.service";

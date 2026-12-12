@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaffApi } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
 import { confirmImport, type ConfirmImportPayload } from "@/services/import.service";
@@ -18,6 +19,8 @@ const confirmSchema = z.object({
   }),
   errors: z.array(z.record(z.string(), z.unknown())),
 });
+
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const auth = await requireStaffApi();
@@ -54,6 +57,12 @@ export async function POST(request: Request) {
       auth.staff.profile.full_name
     );
 
+    revalidatePlacementCaches([
+      CACHE_TAGS.dashboard,
+      CACHE_TAGS.statistics,
+      CACHE_TAGS.domains,
+      CACHE_TAGS.recruitment,
+    ]);
     revalidatePath("/dashboard");
     revalidatePath("/statistics");
     revalidatePath("/placed");

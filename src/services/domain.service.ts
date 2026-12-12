@@ -1,6 +1,11 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingRpcError } from "@/lib/supabase/rpc";
+import type { Database } from "@/types/database";
 import {
   domainSchema,
   studentDomainsUpdateSchema,
@@ -48,12 +53,24 @@ export interface DomainStudentFilterOptions {
   search?: string;
 }
 
-export async function listDomains(batchId?: string): Promise<DomainItem[]> {
-  const supabase = await createClient();
+export async function fetchDomainsWithClient(
+  supabase: SupabaseClient<Database>,
+  batchId?: string
+): Promise<DomainItem[]> {
+  const rpcName = "list_domain_counts";
+  let rpcData: unknown = null;
+  let rpcError: { code?: string; message?: string } | null = null;
 
-  const { data: rpcData, error: rpcError } = await supabase.rpc("list_domain_counts", {
-    p_batch_id: batchId ?? null,
-  });
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, {
+      p_batch_id: batchId ?? null,
+    });
+    rpcData = res.data;
+    rpcError = res.error;
+    if (rpcError && isMissingRpcError(rpcError)) {
+      markRpcMissing(rpcName);
+    }
+  }
 
   if (!rpcError && Array.isArray(rpcData)) {
     return rpcData as unknown as DomainItem[];
@@ -128,6 +145,24 @@ export async function listDomains(batchId?: string): Promise<DomainItem[]> {
     studentCount: totalByDomain.get(d.id)?.size ?? 0,
     eligibleCount: eligibleByDomain.get(d.id)?.size ?? 0,
   }));
+}
+
+const getCachedDomains = unstable_cache(
+  async (batchIdKey: string) =>
+    fetchDomainsWithClient(createAdminClient(), batchIdKey === "__all__" ? undefined : batchIdKey),
+  ["domains-list-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.domains] }
+);
+
+export async function listDomains(batchId?: string): Promise<DomainItem[]> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedDomains(batchId ?? "__all__");
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchDomainsWithClient(await createClient(), batchId);
 }
 
 export async function createDomain(

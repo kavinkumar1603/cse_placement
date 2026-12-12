@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { z } from "zod";
 import { requireStaff } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -57,6 +58,7 @@ export async function updateAspirationsAction(
     details: { aspirations: parsed.data.aspirations },
   });
 
+  revalidatePlacementCaches([CACHE_TAGS.dashboard]);
   revalidatePath("/not-interested");
   revalidatePath("/dashboard");
   return { success: true };

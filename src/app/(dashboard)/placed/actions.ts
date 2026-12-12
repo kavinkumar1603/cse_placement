@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
 import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
 import { getActiveBatch } from "@/services/batch.service";
@@ -31,6 +32,12 @@ export async function getOfferFormOptionsAction(): Promise<
 }
 
 function revalidatePlacementRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
   revalidatePath("/placed");
   revalidatePath("/non-placed");
   revalidatePath("/not-interested");

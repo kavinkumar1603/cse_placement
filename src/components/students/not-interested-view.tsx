@@ -1,19 +1,36 @@
 "use client";
 
 import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle2, Eye, GraduationCap, Pencil, RefreshCw, Trash2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
-import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
-import { EditAspirationsDialog } from "@/components/students/edit-aspirations-dialog";
-import { StatusChangeDialog } from "@/components/students/status-change-dialog";
-import { StudentFormDialog } from "@/components/students/student-form-dialog";
-import { StudentProfileDrawer } from "@/components/students/student-profile-drawer";
+
+const ConfirmDialog = dynamic(
+  () => import("@/components/layout/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false }
+);
+const EditAspirationsDialog = dynamic(
+  () => import("@/components/students/edit-aspirations-dialog").then((m) => m.EditAspirationsDialog),
+  { ssr: false }
+);
+const StatusChangeDialog = dynamic(
+  () => import("@/components/students/status-change-dialog").then((m) => m.StatusChangeDialog),
+  { ssr: false }
+);
+const StudentFormDialog = dynamic(
+  () => import("@/components/students/student-form-dialog").then((m) => m.StudentFormDialog),
+  { ssr: false }
+);
+const StudentProfileDrawer = dynamic(
+  () => import("@/components/students/student-profile-drawer").then((m) => m.StudentProfileDrawer),
+  { ssr: false }
+);
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

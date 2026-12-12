@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
 import { getActiveBatch } from "@/services/batch.service";
@@ -30,6 +31,7 @@ export async function createCompanyAction(input: CompanyInput): Promise<ActionRe
 
   try {
     await createCompany(parsed.data, staff.userId);
+    revalidatePlacementCaches([CACHE_TAGS.statistics, CACHE_TAGS.dashboard]);
     revalidatePath("/statistics");
     revalidatePath("/dashboard");
     return { success: true };
@@ -60,6 +62,7 @@ export async function updateCompanyAction(
 
   try {
     await updateCompany(companyId, parsed.data, staff.userId);
+    revalidatePlacementCaches([CACHE_TAGS.statistics, CACHE_TAGS.dashboard]);
     revalidatePath("/statistics");
     revalidatePath("/placed");
     return { success: true };

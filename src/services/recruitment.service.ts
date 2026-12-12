@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   DomainMatchMode,
   DriveStatus,
@@ -5,9 +7,12 @@ import type {
   RoundResult,
   Section,
 } from "@/constants";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingRpcError } from "@/lib/supabase/rpc";
-import { listDomains, type DomainItem } from "@/services/domain.service";
+import { fetchDomainsWithClient, type DomainItem } from "@/services/domain.service";
+import type { Database } from "@/types/database";
 import {
   addDriveApplicantsSchema,
   recruitmentDriveSchema,
@@ -147,14 +152,22 @@ function formatPackageDisplay(
 }
 
 export async function listRecruitmentDrives(
-  batchId: string
+  batchId: string,
+  supabaseClient?: SupabaseClient<Database>
 ): Promise<RecruitmentDriveSummary[]> {
-  const supabase = await createClient();
+  const supabase = supabaseClient ?? (await createClient());
+  const rpcName = "list_recruitment_drive_summaries";
+  let rpcData: unknown = null;
+  let rpcError: { code?: string; message?: string } | null = null;
 
-  const { data: rpcData, error: rpcError } = await supabase.rpc(
-    "list_recruitment_drive_summaries",
-    { p_batch_id: batchId }
-  );
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, { p_batch_id: batchId });
+    rpcData = res.data;
+    rpcError = res.error;
+    if (rpcError && isMissingRpcError(rpcError)) {
+      markRpcMissing(rpcName);
+    }
+  }
 
   if (!rpcError && Array.isArray(rpcData)) {
     return rpcData as unknown as RecruitmentDriveSummary[];
@@ -1047,13 +1060,22 @@ export interface RecruitmentDashboardOverviewBundle {
   domains: DomainItem[];
 }
 
-export async function getRecruitmentDashboardOverview(
+async function fetchRecruitmentDashboardOverviewWithClient(
+  supabase: SupabaseClient<Database>,
   batchId: string
 ): Promise<RecruitmentDashboardOverviewBundle> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_recruitment_dashboard_overview", {
-    p_batch_id: batchId,
-  });
+  const rpcName = "get_recruitment_dashboard_overview";
+  let data: unknown = null;
+  let error: { code?: string; message?: string } | null = null;
+
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, { p_batch_id: batchId });
+    data = res.data;
+    error = res.error;
+    if (error && isMissingRpcError(error)) {
+      markRpcMissing(rpcName);
+    }
+  }
 
   if (!error && data && typeof data === "object" && !Array.isArray(data)) {
     const payload = data as Partial<RecruitmentDashboardOverviewBundle>;
@@ -1070,11 +1092,168 @@ export async function getRecruitmentDashboardOverview(
     // Fall through to standard queries
   }
 
-  const [stats, drives, domains] = await Promise.all([
-    getRecruitmentDashboardStats(batchId),
-    listRecruitmentDrives(batchId),
-    listDomains(batchId),
+  const [drivesRes, domains] = await Promise.all([
+    supabase
+      .from("recruitment_drives")
+      .select(
+        `
+        id,
+        company_id,
+        title,
+        job_role,
+        package_amount,
+        package_unit,
+        package_raw,
+        drive_date,
+        status,
+        domain_match_mode,
+        min_cgpa,
+        max_arrears,
+        allowed_sections,
+        companies ( name ),
+        drive_required_domains (
+          domains ( id, name )
+        ),
+        recruitment_rounds ( id, name ),
+        drive_applications ( id, student_id, current_result )
+      `
+      )
+      .eq("batch_id", batchId)
+      .order("created_at", { ascending: false }),
+    fetchDomainsWithClient(supabase, batchId),
   ]);
 
-  return { stats, drives, domains };
+  const rows = drivesRes.data ?? [];
+  let activeDrivesCount = 0;
+  let totalApplications = 0;
+  let totalEliminations = 0;
+  const activeStudentIds = new Set<string>();
+  const allAppIds: string[] = [];
+  const roundNameById = new Map<string, string>();
+  const companySelectedMap = new Map<string, number>();
+
+  const drives: RecruitmentDriveSummary[] = rows.map((row) => {
+    if (row.status === "active") activeDrivesCount += 1;
+    const company = Array.isArray(row.companies) ? row.companies[0] : row.companies;
+    const companyName = company?.name ?? "Unknown Company";
+
+    const reqDomains = Array.isArray(row.drive_required_domains)
+      ? row.drive_required_domains
+      : [];
+    const requiredDomains: Array<{ id: string; name: string }> = [];
+    for (const link of reqDomains) {
+      const dom = Array.isArray(link.domains) ? link.domains[0] : link.domains;
+      if (dom) requiredDomains.push({ id: dom.id, name: dom.name });
+    }
+
+    const rounds = (Array.isArray(row.recruitment_rounds) ? row.recruitment_rounds : []) as Array<{
+      id: string;
+      name: string;
+    }>;
+    for (const r of rounds) {
+      roundNameById.set(r.id, r.name);
+    }
+
+    const apps = (
+      Array.isArray(row.drive_applications) ? row.drive_applications : []
+    ) as Array<{ id: string; student_id: string; current_result: string }>;
+
+    let selectedCount = 0;
+    let eliminatedCount = 0;
+    let inProgressCount = 0;
+
+    for (const app of apps) {
+      totalApplications += 1;
+      allAppIds.push(app.id);
+      if (app.current_result === "FINALLY_SELECTED") {
+        selectedCount += 1;
+        companySelectedMap.set(companyName, (companySelectedMap.get(companyName) ?? 0) + 1);
+      } else if (app.current_result === "ELIMINATED") {
+        eliminatedCount += 1;
+        totalEliminations += 1;
+      } else if (app.current_result === "WITHDRAWN") {
+        eliminatedCount += 1;
+      } else {
+        inProgressCount += 1;
+        activeStudentIds.add(app.student_id);
+      }
+    }
+
+    return {
+      id: row.id,
+      companyId: row.company_id,
+      companyName,
+      title: row.title,
+      jobRole: row.job_role,
+      packageAmount: row.package_amount,
+      packageUnit: row.package_unit,
+      packageRaw: row.package_raw,
+      driveDate: row.drive_date,
+      status: row.status as DriveStatus,
+      domainMatchMode: row.domain_match_mode as DomainMatchMode,
+      minCgpa: row.min_cgpa,
+      maxArrears: row.max_arrears,
+      allowedSections: (row.allowed_sections ?? ["A", "B", "C", "D"]) as Section[],
+      requiredDomains: requiredDomains.sort((a, b) => a.name.localeCompare(b.name)),
+      roundsCount: rounds.length,
+      applicantsCount: apps.length,
+      selectedCount,
+      eliminatedCount,
+      inProgressCount,
+    };
+  });
+
+  const roundCounts = new Map<string, { clearedCount: number; selectedCount: number }>();
+  if (allAppIds.length > 0) {
+    const { data: hist } = await supabase
+      .from("round_results_history")
+      .select("round_id, result")
+      .in("application_id", allAppIds)
+      .in("result", ["CLEARED", "FINALLY_SELECTED"]);
+
+    for (const h of hist ?? []) {
+      const name = roundNameById.get(h.round_id) ?? "Round";
+      const entry = roundCounts.get(name) ?? { clearedCount: 0, selectedCount: 0 };
+      if (h.result === "CLEARED") entry.clearedCount += 1;
+      if (h.result === "FINALLY_SELECTED") entry.selectedCount += 1;
+      roundCounts.set(name, entry);
+    }
+  }
+
+  return {
+    stats: {
+      activeDrivesCount,
+      totalApplications,
+      uniqueStudentsInRecruitment: activeStudentIds.size,
+      totalEliminations,
+      roundWiseSelections: Array.from(roundCounts.entries()).map(([roundName, counts]) => ({
+        roundName,
+        ...counts,
+      })),
+      companyWiseFinalSelections: Array.from(companySelectedMap.entries()).map(
+        ([companyName, selectedCount]) => ({ companyName, selectedCount })
+      ),
+    },
+    drives,
+    domains,
+  };
+}
+
+const getCachedRecruitmentDashboardOverview = unstable_cache(
+  async (batchId: string) => fetchRecruitmentDashboardOverviewWithClient(createAdminClient(), batchId),
+  ["recruitment-dashboard-overview-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.recruitment, CACHE_TAGS.domains] }
+);
+
+export async function getRecruitmentDashboardOverview(
+  batchId: string
+): Promise<RecruitmentDashboardOverviewBundle> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedRecruitmentDashboardOverview(batchId);
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchRecruitmentDashboardOverviewWithClient(await createClient(), batchId);
 }

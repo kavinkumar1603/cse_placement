@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import {
@@ -26,8 +27,12 @@ import {
   updateRoundAction,
   updateRoundResultsAction,
 } from "@/app/(dashboard)/recruitment/actions";
-import { DriveFormDialog } from "@/components/recruitment/drive-form-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
+
+const DriveFormDialog = dynamic(
+  () => import("@/components/recruitment/drive-form-dialog").then((m) => m.DriveFormDialog),
+  { ssr: false }
+);
 import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

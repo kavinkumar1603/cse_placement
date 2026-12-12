@@ -1,6 +1,11 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { SECTIONS, type Section } from "@/constants";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingRpcError } from "@/lib/supabase/rpc";
+import type { Database } from "@/types/database";
 
 export interface SectionSummaryRow {
   section: Section;
@@ -39,8 +44,11 @@ export interface PlacementPercentageData {
   percentage: number;
 }
 
-export async function getSectionSummary(batchId: string): Promise<SectionSummaryResult> {
-  const supabase = await createClient();
+export async function getSectionSummary(
+  batchId: string,
+  supabaseClient?: SupabaseClient<Database>
+): Promise<SectionSummaryResult> {
+  const supabase = supabaseClient ?? (await createClient());
   const { data, error } = await supabase
     .from("placement_section_summary")
     .select(
@@ -89,8 +97,11 @@ export async function getSectionSummary(batchId: string): Promise<SectionSummary
   return { rows, totals };
 }
 
-export async function getOverview(batchId: string): Promise<PlacementOverviewData> {
-  const supabase = await createClient();
+export async function getOverview(
+  batchId: string,
+  supabaseClient?: SupabaseClient<Database>
+): Promise<PlacementOverviewData> {
+  const supabase = supabaseClient ?? (await createClient());
   const { data, error } = await supabase
     .from("placement_overview")
     .select(
@@ -149,13 +160,22 @@ export function computePlacementPercentage(
   };
 }
 
-export async function getDashboardSummary(
+async function fetchDashboardSummaryWithClient(
+  supabase: SupabaseClient<Database>,
   batchId: string
 ): Promise<DashboardSummaryBundle> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_dashboard_summary", {
-    p_batch_id: batchId,
-  });
+  const rpcName = "get_dashboard_summary";
+  let data: unknown = null;
+  let error: { code?: string; message?: string } | null = null;
+
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, { p_batch_id: batchId });
+    data = res.data;
+    error = res.error;
+    if (error && isMissingRpcError(error)) {
+      markRpcMissing(rpcName);
+    }
+  }
 
   if (!error && data && typeof data === "object" && !Array.isArray(data)) {
     const payload = data as {
@@ -245,8 +265,8 @@ export async function getDashboardSummary(
   }
 
   const [summary, overview] = await Promise.all([
-    getSectionSummary(batchId),
-    getOverview(batchId),
+    getSectionSummary(batchId, supabase),
+    getOverview(batchId, supabase),
   ]);
 
   return {
@@ -254,6 +274,25 @@ export async function getDashboardSummary(
     overview,
     percentageData: computePlacementPercentage(overview),
   };
+}
+
+const getCachedDashboardSummary = unstable_cache(
+  async (batchId: string) => fetchDashboardSummaryWithClient(createAdminClient(), batchId),
+  ["dashboard-summary-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.dashboard] }
+);
+
+export async function getDashboardSummary(
+  batchId: string
+): Promise<DashboardSummaryBundle> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedDashboardSummary(batchId);
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchDashboardSummaryWithClient(await createClient(), batchId);
 }
 
 export async function getPercentage(batchId: string): Promise<PlacementPercentageData> {

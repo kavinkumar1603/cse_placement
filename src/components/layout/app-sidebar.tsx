@@ -106,7 +106,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                       isActive={active}
                       tooltip={item.label}
                       className="h-10 rounded-xl border border-border/80 bg-white px-3 text-[13px] font-medium text-slate-600 transition-all hover:bg-slate-50 hover:text-slate-900 data-active:border-[#111317] data-active:bg-[#111317] data-active:text-white data-active:shadow-sm"
-                      render={<Link href={item.href} />}
+                      render={<Link href={item.href} prefetch={true} />}
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
@@ -134,7 +134,7 @@ export function AppSidebar({ role, batchYear }: AppSidebarProps) {
                         isActive={active}
                         tooltip={item.label}
                         className="h-10 rounded-xl border border-border/80 bg-white px-3 text-[13px] font-medium text-slate-600 transition-all hover:bg-slate-50 hover:text-slate-900 data-active:border-[#111317] data-active:bg-[#111317] data-active:text-white data-active:shadow-sm"
-                        render={<Link href={item.href} />}
+                        render={<Link href={item.href} prefetch={true} />}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>

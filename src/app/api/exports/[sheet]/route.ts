@@ -42,6 +42,8 @@ const FILE_LABEL: Record<ExportSheetKind, string> = {
   template: "IMPORT_TEMPLATE",
 };
 
+export const maxDuration = 60;
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ sheet: string }> }
@@ -96,6 +98,7 @@ export async function GET(
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

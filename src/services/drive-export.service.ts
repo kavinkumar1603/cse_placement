@@ -1,3 +1,5 @@
+import "server-only";
+
 import ExcelJS from "exceljs";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";

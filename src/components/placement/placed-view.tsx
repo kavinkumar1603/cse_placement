@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import {
   Award,
   BriefcaseBusiness,
@@ -18,12 +19,19 @@ import { deleteOfferAction, getOfferFormOptionsAction } from "@/app/(dashboard)/
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
-import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { invalidateCompanyStudentsCache } from "@/components/placement/company-detail-drawer";
-import { OfferFormDialog } from "@/components/placement/offer-form-dialog";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
+
+const OfferFormDialog = dynamic(
+  () => import("@/components/placement/offer-form-dialog").then((m) => m.OfferFormDialog),
+  { ssr: false }
+);
+const ConfirmDialog = dynamic(
+  () => import("@/components/layout/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false }
+);
 import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

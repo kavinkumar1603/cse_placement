@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Building2, Calendar, Plus, Target, Users } from "lucide-react";
-import { DriveFormDialog } from "@/components/recruitment/drive-form-dialog";
 import { Badge } from "@/components/ui/badge";
+
+const DriveFormDialog = dynamic(
+  () => import("@/components/recruitment/drive-form-dialog").then((m) => m.DriveFormDialog),
+  { ssr: false }
+);
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -169,19 +174,21 @@ export function RecruitmentListView({
         </div>
       )}
 
-      <DriveFormDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        companies={companies}
-        domains={domains}
-        onSaved={(driveId) => {
-          if (driveId) {
-            router.push(`/recruitment/${driveId}`);
-          } else {
-            router.refresh();
-          }
-        }}
-      />
+      {createOpen && (
+        <DriveFormDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          companies={companies}
+          domains={domains}
+          onSaved={(driveId) => {
+            if (driveId) {
+              router.push(`/recruitment/${driveId}`);
+            } else {
+              router.refresh();
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

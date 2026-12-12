@@ -1,6 +1,11 @@
+import { unstable_cache } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { CACHE_TAGS } from "@/lib/cache/tags";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingRpcError } from "@/lib/supabase/rpc";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
+import type { Database } from "@/types/database";
 
 export interface CompanyStatisticRow {
   companyId: string;
@@ -48,15 +53,22 @@ function toLpa(amount: number | null, unit: string | null): number | null {
   return Number(amount.toFixed(2));
 }
 
-export async function listCompanyStatistics(
+async function fetchCompanyStatisticsWithClient(
+  supabase: SupabaseClient<Database>,
   batchId: string
 ): Promise<CompanyStatisticsResult> {
-  const supabase = await createClient();
+  const rpcName = "get_company_statistics";
+  let rpcData: unknown = null;
+  let rpcError: { code?: string; message?: string } | null = null;
 
-  const { data: rpcData, error: rpcError } = await supabase.rpc(
-    "get_company_statistics",
-    { p_batch_id: batchId }
-  );
+  if (!shouldSkipMissingRpc(rpcName)) {
+    const res = await supabase.rpc(rpcName, { p_batch_id: batchId });
+    rpcData = res.data;
+    rpcError = res.error;
+    if (rpcError && isMissingRpcError(rpcError)) {
+      markRpcMissing(rpcName);
+    }
+  }
 
   if (!rpcError && rpcData && typeof rpcData === "object" && !Array.isArray(rpcData)) {
     const payload = rpcData as {
@@ -188,6 +200,25 @@ export async function listCompanyStatistics(
       multiOfferStudents,
     },
   };
+}
+
+const getCachedCompanyStatistics = unstable_cache(
+  async (batchId: string) => fetchCompanyStatisticsWithClient(createAdminClient(), batchId),
+  ["company-statistics-v1"],
+  { revalidate: 60, tags: [CACHE_TAGS.statistics] }
+);
+
+export async function listCompanyStatistics(
+  batchId: string
+): Promise<CompanyStatisticsResult> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      return await getCachedCompanyStatistics(batchId);
+    } catch {
+      // Fall back to caller session client
+    }
+  }
+  return fetchCompanyStatisticsWithClient(await createClient(), batchId);
 }
 
 export async function getCompanyOfferStudents(

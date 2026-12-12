@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Award,
   BriefcaseBusiness,
@@ -16,9 +17,16 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
 import { PageHeader } from "@/components/layout/page-header";
-import { CompanyDetailDrawer } from "@/components/placement/company-detail-drawer";
-import { CompanyFormDialog } from "@/components/placement/company-form-dialog";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
+
+const CompanyDetailDrawer = dynamic(
+  () => import("@/components/placement/company-detail-drawer").then((m) => m.CompanyDetailDrawer),
+  { ssr: false }
+);
+const CompanyFormDialog = dynamic(
+  () => import("@/components/placement/company-form-dialog").then((m) => m.CompanyFormDialog),
+  { ssr: false }
+);
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CompanyStatisticRow, StatisticsOverview } from "@/services/company.service";

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
 import {
   statusChangeSchema,
@@ -29,6 +30,12 @@ export interface StudentActionResult<T = undefined> {
 }
 
 function revalidateStudentRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
   revalidatePath("/non-placed");
   revalidatePath("/placed");
   revalidatePath("/not-interested");

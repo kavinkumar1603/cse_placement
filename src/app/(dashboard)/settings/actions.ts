@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin } from "@/lib/permissions";
 import {
   changeStaffRoleSchema,
@@ -30,6 +31,13 @@ function revalidateStaffSettingsRoutes() {
 }
 
 function revalidateActiveBatchRoutes() {
+  revalidatePlacementCaches([
+    CACHE_TAGS.batch,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+    CACHE_TAGS.recruitment,
+  ]);
   revalidatePath("/settings");
   revalidatePath("/audit-logs");
   revalidatePath("/(dashboard)", "layout");
