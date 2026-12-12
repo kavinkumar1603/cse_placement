@@ -184,6 +184,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 <button
                   key={dom.id}
                   type="button"
+                  suppressHydrationWarning
                   onClick={() => toggleFilterDomain(dom.id)}
                   className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
                     active

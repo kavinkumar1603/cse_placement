@@ -50,16 +50,8 @@ export interface DomainStudentFilterOptions {
 export async function listDomains(batchId?: string): Promise<DomainItem[]> {
   const supabase = await createClient();
 
-  const [domainsRes, assignmentsRes] = await Promise.all([
-    supabase
-      .from("domains")
-      .select("id, name, description, is_active")
-      .eq("is_active", true)
-      .order("name", { ascending: true }),
-    supabase
-      .from("student_domains")
-      .select(
-        `
+  let assignmentsQuery = supabase.from("student_domains").select(
+    `
         domain_id,
         student_id,
         students!inner (
@@ -68,7 +60,19 @@ export async function listDomains(batchId?: string): Promise<DomainItem[]> {
           student_status ( status )
         )
       `
-      ),
+  );
+
+  if (batchId) {
+    assignmentsQuery = assignmentsQuery.eq("students.batch_id", batchId);
+  }
+
+  const [domainsRes, assignmentsRes] = await Promise.all([
+    supabase
+      .from("domains")
+      .select("id, name, description, is_active")
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+    assignmentsQuery,
   ]);
 
   if (domainsRes.error || !domainsRes.data) {

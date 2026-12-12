@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -6,7 +7,7 @@ import { can, isStaffRole, type PermissionAction } from "./roles";
 
 export { can, isStaffRole, ROLE_PERMISSIONS, type PermissionAction } from "./roles";
 
-export async function getCurrentStaff(): Promise<StaffSession | null> {
+export const getCurrentStaff = cache(async (): Promise<StaffSession | null> => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -43,7 +44,7 @@ export async function getCurrentStaff(): Promise<StaffSession | null> {
     role: typedProfile.role,
     profile: typedProfile,
   };
-}
+});
 
 export async function requireStaff(): Promise<StaffSession> {
   const staff = await getCurrentStaff();

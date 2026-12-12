@@ -107,7 +107,7 @@ export async function listPlacedStudentsWithOffers(
 ): Promise<PlacedStudentRow[]> {
   const supabase = await createClient();
 
-  const [studentsRes, offersRes, internshipsRes] = await Promise.all([
+  const [studentsRes, offersRes] = await Promise.all([
     supabase
       .from("students")
       .select("id, register_no, roll_no, name, category, section, mobile_no, student_status!inner(status)")
@@ -118,39 +118,21 @@ export async function listPlacedStudentsWithOffers(
     supabase
       .from("placement_offers")
       .select(
-        "id, student_id, company_id, package_amount, package_unit, package_raw, role_title, offer_date, is_primary, companies(name)"
+        "id, student_id, company_id, package_amount, package_unit, package_raw, role_title, offer_date, is_primary, companies(name), internships(duration, start_date, end_date, stipend)"
       )
       .eq("batch_id", batchId)
       .order("is_primary", { ascending: false })
       .order("created_at", { ascending: true }),
-    supabase
-      .from("internships")
-      .select("offer_id, duration, start_date, end_date, stipend"),
   ]);
 
   if (studentsRes.error || !studentsRes.data) {
     return [];
   }
 
-  const internshipByOffer = new Map<
-    string,
-    { duration: string | null; startDate: string | null; endDate: string | null; stipend: string | null }
-  >();
-  for (const intern of internshipsRes.data ?? []) {
-    if (intern.offer_id) {
-      internshipByOffer.set(intern.offer_id, {
-        duration: intern.duration,
-        startDate: intern.start_date,
-        endDate: intern.end_date,
-        stipend: intern.stipend,
-      });
-    }
-  }
-
   const offersByStudent = new Map<string, PlacedOfferItem[]>();
   for (const offer of offersRes.data ?? []) {
     const company = Array.isArray(offer.companies) ? offer.companies[0] : offer.companies;
-    const intern = internshipByOffer.get(offer.id);
+    const intern = Array.isArray(offer.internships) ? offer.internships[0] : offer.internships;
     const list = offersByStudent.get(offer.student_id) ?? [];
     list.push({
       offerId: offer.id,
@@ -163,8 +145,8 @@ export async function listPlacedStudentsWithOffers(
       offerDate: offer.offer_date,
       isPrimary: offer.is_primary,
       internshipDuration: intern?.duration ?? null,
-      startDate: intern?.startDate ?? null,
-      endDate: intern?.endDate ?? null,
+      startDate: intern?.start_date ?? null,
+      endDate: intern?.end_date ?? null,
       stipend: intern?.stipend ?? null,
     });
     offersByStudent.set(offer.student_id, list);

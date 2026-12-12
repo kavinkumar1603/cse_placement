@@ -44,27 +44,11 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  let isActiveStaff = false;
-
-  if (user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (profile && profile.is_active && isStaffRole(profile.role)) {
-      isActiveStaff = true;
-    } else {
-      await supabase.auth.signOut();
-    }
-  }
-
   const { pathname } = request.nextUrl;
   const isLoginRoute = pathname === LOGIN_PATH;
   const isApiRoute = pathname.startsWith("/api/");
 
-  if (!isActiveStaff) {
+  if (!user) {
     if (isApiRoute) {
       const unauthorizedResponse = NextResponse.json(
         { error: "Unauthorized" },
@@ -86,13 +70,35 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
+  // Only query `profiles` in proxy when deciding whether to redirect away from
+  // `/login` or `/`. Protected pages and API routes already enforce active staff
+  // status via cached `getCurrentStaff()` in layout/route handlers, avoiding a
+  // duplicate remote `profiles` query on every navigation and API call.
   if (isLoginRoute || pathname === "/") {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = DEFAULT_AUTHENTICATED_PATH;
-    redirectUrl.search = "";
-    const redirectResponse = NextResponse.redirect(redirectUrl);
-    copyCookies(supabaseResponse, redirectResponse);
-    return redirectResponse;
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile && profile.is_active && isStaffRole(profile.role)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = DEFAULT_AUTHENTICATED_PATH;
+      redirectUrl.search = "";
+      const redirectResponse = NextResponse.redirect(redirectUrl);
+      copyCookies(supabaseResponse, redirectResponse);
+      return redirectResponse;
+    }
+
+    await supabase.auth.signOut();
+    if (!isLoginRoute) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = LOGIN_PATH;
+      redirectUrl.search = "";
+      const redirectResponse = NextResponse.redirect(redirectUrl);
+      copyCookies(supabaseResponse, redirectResponse);
+      return redirectResponse;
+    }
   }
 
   return supabaseResponse;

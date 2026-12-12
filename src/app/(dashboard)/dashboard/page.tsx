@@ -1,10 +1,12 @@
+import { Suspense } from "react";
 import { AlertTriangle, Building2, CheckCircle2, Clock, Users } from "lucide-react";
 import { ExportStatusButton } from "@/components/dashboard/export-status-button";
-import { PlacementCharts } from "@/components/dashboard/placement-charts";
+import { PlacementChartsLazy } from "@/components/dashboard/placement-charts-lazy";
 import { RecruitmentOverviewPanel } from "@/components/dashboard/recruitment-overview-panel";
 import { SectionSummaryTable } from "@/components/dashboard/section-summary-table";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_BATCH_YEAR, SECTIONS } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
@@ -57,23 +59,14 @@ const EMPTY_SUMMARY: SectionSummaryResult = {
   },
 };
 
-export default async function DashboardPage() {
-  const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
-  const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
-
-  const [summary, overview, percentageData, recruitmentStats, drives, domains] = activeBatch
+async function RecruitmentOverviewSection({ batchId }: { batchId: string | null }) {
+  const [recruitmentStats, drives, domains] = batchId
     ? await Promise.all([
-        getSectionSummary(activeBatch.id),
-        getOverview(activeBatch.id),
-        getPercentage(activeBatch.id),
-        getRecruitmentDashboardStats(activeBatch.id),
-        listRecruitmentDrives(activeBatch.id),
-        listDomains(activeBatch.id),
+        getRecruitmentDashboardStats(batchId),
+        listRecruitmentDrives(batchId),
+        listDomains(batchId),
       ])
     : [
-        EMPTY_SUMMARY,
-        EMPTY_OVERVIEW,
-        EMPTY_PERCENTAGE,
         {
           activeDrivesCount: 0,
           totalApplications: 0,
@@ -85,6 +78,21 @@ export default async function DashboardPage() {
         [],
         [],
       ];
+
+  return <RecruitmentOverviewPanel stats={recruitmentStats} drives={drives} domains={domains} />;
+}
+
+export default async function DashboardPage() {
+  const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
+  const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
+
+  const [summary, overview, percentageData] = activeBatch
+    ? await Promise.all([
+        getSectionSummary(activeBatch.id),
+        getOverview(activeBatch.id),
+        getPercentage(activeBatch.id),
+      ])
+    : [EMPTY_SUMMARY, EMPTY_OVERVIEW, EMPTY_PERCENTAGE];
 
   return (
     <div className="space-y-6">
@@ -141,7 +149,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <PlacementCharts
+      <PlacementChartsLazy
         sectionRows={summary.rows}
         overview={overview}
         percentage={percentageData.percentage}
@@ -150,11 +158,9 @@ export default async function DashboardPage() {
 
       <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
 
-      <RecruitmentOverviewPanel
-        stats={recruitmentStats}
-        drives={drives}
-        domains={domains}
-      />
+      <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
+        <RecruitmentOverviewSection batchId={activeBatch?.id ?? null} />
+      </Suspense>
     </div>
   );
 }

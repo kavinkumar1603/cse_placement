@@ -5,7 +5,7 @@ import {
   type InviteStaffInput,
 } from "@/lib/validations/admin";
 import type { StaffProfile, StaffRole } from "@/types/auth";
-import type { BatchRecord } from "@/services/batch.service";
+import { invalidateActiveBatchCache, type BatchRecord } from "@/services/batch.service";
 
 export async function listStaffProfiles(): Promise<StaffProfile[]> {
   const supabase = await createClient();
@@ -190,6 +190,8 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
   if (setError) {
     throw new Error("Unable to activate selected batch.");
   }
+
+  invalidateActiveBatchCache();
 
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
