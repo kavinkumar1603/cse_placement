@@ -9,6 +9,7 @@ import {
 } from "@/app/(dashboard)/domains/actions";
 import { StatusBadge } from "@/components/placement/status-badge";
 import { PaginationBar } from "@/components/tables/pagination-bar";
+import { ExportButton } from "@/components/excel/export-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -312,6 +313,19 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 Clear Domains
               </Button>
             )}
+
+            <ExportButton
+              sheet="domains"
+              label="Export Excel"
+              params={{
+                section,
+                matchMode,
+                search: search.trim() || undefined,
+                domainIds:
+                  selectedDomainIds.length > 0 ? selectedDomainIds.join(",") : undefined,
+              }}
+              className="rounded-xl"
+            />
           </div>
         </CardHeader>
         <CardContent>

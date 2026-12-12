@@ -1,7 +1,7 @@
 import "server-only";
 
 import ExcelJS from "exceljs";
-import type { PlacementStatus, Section } from "@/constants";
+import { STATUS_META, type DomainMatchMode, type PlacementStatus, type Section } from "@/constants";
 import { listAcademicRecords, type CgpaStudentRow } from "@/services/academic.service";
 import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
 import {
@@ -9,6 +9,7 @@ import {
   type PlacementPercentageData,
   type SectionSummaryResult,
 } from "@/services/dashboard.service";
+import { listDomains, listStudentsWithDomains } from "@/services/domain.service";
 import { listPlacedStudentsWithOffers, type PlacedStudentRow } from "@/services/placement.service";
 import { listStudents, type StudentListItem } from "@/services/student.service";
 
@@ -19,6 +20,7 @@ export type ExportSheetKind =
   | "non-placed"
   | "not-interested"
   | "cgpa"
+  | "domains"
   | "full"
   | "template";
 
@@ -30,6 +32,9 @@ export interface ExportFilters {
   maxCgpa?: number;
   arrearStatus?: string;
   semester?: number;
+  domainIds?: string[];
+  matchMode?: DomainMatchMode;
+  search?: string;
 }
 
 const HEADER_FILL: ExcelJS.Fill = {
@@ -493,6 +498,109 @@ async function addCgpaSheet(
   });
 }
 
+async function addDomainsSheet(
+  workbook: ExcelJS.Workbook,
+  batchId: string,
+  batchYear: number,
+  filters: ExportFilters
+) {
+  const [domains, students] = await Promise.all([
+    listDomains(batchId),
+    listStudentsWithDomains(batchId, {
+      domainIds: filters.domainIds,
+      matchMode: filters.matchMode,
+      section: filters.section,
+      search: filters.search,
+    }),
+  ]);
+
+  const sheet = workbook.addWorksheet("DOMAINS & SKILLS");
+  const headers = [
+    "S.No",
+    "Register No",
+    "Roll No",
+    "Student Name",
+    "Section",
+    "CGPA",
+    "Standing Arrears",
+    "Placement Status",
+    "Assigned Domains",
+    "Technical Skills",
+  ];
+  const widths = [8, 18, 14, 28, 10, 10, 16, 18, 36, 36];
+
+  const selectedDomainNames =
+    filters.domainIds && filters.domainIds.length > 0
+      ? domains
+          .filter((d) => filters.domainIds!.includes(d.id))
+          .map((d) => d.name)
+          .join(", ")
+      : "All Domains";
+
+  addTitleBlock(
+    sheet,
+    batchYear,
+    `DOMAINS & SKILLS EXPORT (${filters.matchMode ?? "ANY"} match: ${selectedDomainNames})`,
+    headers.length
+  );
+  styleHeaderRow(sheet, 5, headers, widths);
+  sheet.autoFilter = { from: "A5", to: "J5" };
+
+  students.forEach((student, idx) => {
+    const row = sheet.getRow(6 + idx);
+    row.values = [
+      idx + 1,
+      student.registerNo,
+      student.rollNo ?? "",
+      student.name,
+      student.section,
+      student.cgpa ?? "",
+      student.standingArrears,
+      STATUS_META[student.status]?.label ?? student.status,
+      student.domains.map((d) => d.name).join(", "),
+      student.skills.join(", "),
+    ];
+    applyRowBorders(row, headers.length);
+  });
+
+  const summarySheet = workbook.addWorksheet("DOMAIN SUMMARY");
+  const summaryHeaders = [
+    "S.No",
+    "Domain Name",
+    "Total Assigned Students",
+    "Eligible (Non-Placed / Interested)",
+    "Filtered Export Count",
+  ];
+  const summaryWidths = [8, 32, 24, 30, 22];
+
+  addTitleBlock(
+    summarySheet,
+    batchYear,
+    "TECHNICAL DOMAIN SUMMARY",
+    summaryHeaders.length
+  );
+  styleHeaderRow(summarySheet, 5, summaryHeaders, summaryWidths);
+
+  const filteredByDomain = new Map<string, number>();
+  for (const s of students) {
+    for (const d of s.domains) {
+      filteredByDomain.set(d.id, (filteredByDomain.get(d.id) ?? 0) + 1);
+    }
+  }
+
+  domains.forEach((dom, idx) => {
+    const row = summarySheet.getRow(6 + idx);
+    row.values = [
+      idx + 1,
+      dom.name,
+      dom.studentCount,
+      dom.eligibleCount,
+      filteredByDomain.get(dom.id) ?? 0,
+    ];
+    applyRowBorders(row, summaryHeaders.length);
+  });
+}
+
 export async function generateExportWorkbook(
   kind: ExportSheetKind,
   batchId: string,
@@ -515,6 +623,8 @@ export async function generateExportWorkbook(
     await addNotInterestedSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "cgpa") {
     await addCgpaSheet(workbook, batchId, filters);
+  } else if (kind === "domains") {
+    await addDomainsSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "full") {
     const nonPlacedStatuses: PlacementStatus[] =
       filters.status && filters.status !== "ALL"
