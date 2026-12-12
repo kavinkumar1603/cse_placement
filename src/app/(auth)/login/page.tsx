@@ -1,9 +1,9 @@
-import { LoginForm } from "@/components/auth/login-form";
+import AuthSwitch from "@/components/ui/auth-switch";
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-muted/30 px-4 py-12">
-      <LoginForm />
+    <main className="min-h-screen w-full">
+      <AuthSwitch />
     </main>
   );
 }
