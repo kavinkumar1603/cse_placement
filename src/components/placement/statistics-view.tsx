@@ -162,17 +162,6 @@ export function StatisticsView({
       align: "right",
     },
     {
-      id: "uniqueStudents",
-      header: "Unique Students",
-      cell: (row) => (
-        <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-          {row.uniqueStudents}
-        </span>
-      ),
-      sortValue: (row) => row.uniqueStudents,
-      align: "right",
-    },
-    {
       id: "highestPackage",
       header: "Highest Package",
       cell: (row) => (
@@ -181,17 +170,6 @@ export function StatisticsView({
         </span>
       ),
       sortValue: (row) => row.highestPackageLpa ?? -1,
-      align: "right",
-    },
-    {
-      id: "averagePackage",
-      header: "Average Package",
-      cell: (row) => (
-        <span className="text-muted-foreground tabular-nums">
-          {formatLpa(row.averagePackageLpa)}
-        </span>
-      ),
-      sortValue: (row) => row.averagePackageLpa ?? -1,
       align: "right",
     },
     {

@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import {
   AlertTriangle,
+  ArrowDownRight,
   Award,
-  BriefcaseBusiness,
   Building2,
   CheckCircle2,
   Clock,
   TrendingUp,
-  UserCheck,
+  UserX,
   Users,
 } from "lucide-react";
 import { ExportStatusButton } from "@/components/dashboard/export-status-button";
@@ -89,6 +89,7 @@ const EMPTY_STATISTICS: CompanyStatisticsResult = {
     uniqueStudentsPlaced: 0,
     companiesVisited: 0,
     highestPackageLpa: null,
+    lowestPackageLpa: null,
     averagePackageLpa: null,
     multiOfferStudents: 0,
   },
@@ -131,55 +132,41 @@ async function DashboardCoreSection({
         </div>
       )}
 
-      {/* 1. All Count / KPI Cards in a single division */}
+      {/* 1. All Count / KPI Cards in a single division (Row 1: Student Tally, Row 2: Company & Package Metrics) */}
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title="Total Students"
             value={overview.totalStudents}
             subtitle={`Batch ${batchYear} (A–D)`}
             icon={Users}
-            tone="green"
-          />
-          <StatCard
-            title="Placed Students"
-            value={overview.placedCount}
-            subtitle={`${percentageData.percentage}% placement rate`}
-            icon={CheckCircle2}
             tone="blue"
           />
           <StatCard
-            title="Active / Non-Placed"
+            title="Placed"
+            value={overview.placedCount}
+            subtitle={`${percentageData.percentage}% • ${overview.totalOffers} total offers`}
+            icon={CheckCircle2}
+            tone="green"
+          />
+          <StatCard
+            title="Non Placed"
             value={overview.nonPlacedCount + overview.interestedCount}
             subtitle={`${overview.interestedCount} interested`}
             icon={Clock}
             tone="violet"
           />
           <StatCard
-            title="Companies"
-            value={overview.totalCompanies}
-            subtitle={`${overview.totalOffers} total offers`}
-            icon={Building2}
+            title="Not Interested"
+            value={overview.notInterestedCount}
+            subtitle="Higher studies / other paths"
+            icon={UserX}
             tone="orange"
-          />
-          <StatCard
-            title="Total Offers"
-            value={statsResult.overview.totalOffers}
-            subtitle={`Batch ${batchYear}`}
-            icon={BriefcaseBusiness}
-            tone="blue"
-          />
-          <StatCard
-            title="Unique Students Placed"
-            value={statsResult.overview.uniqueStudentsPlaced}
-            subtitle="Distinct placed"
-            icon={UserCheck}
-            tone="green"
           />
           <StatCard
             title="Companies Visited"
             value={statsResult.overview.companiesVisited}
-            subtitle="Recruiting partners"
+            subtitle={`${statsResult.overview.multiOfferStudents} multi-offer students`}
             icon={Building2}
             tone="violet"
           />
@@ -192,6 +179,17 @@ async function DashboardCoreSection({
             }
             subtitle="Top CTC offered"
             icon={Award}
+            tone="green"
+          />
+          <StatCard
+            title="Least Package"
+            value={
+              statsResult.overview.lowestPackageLpa !== null
+                ? `${statsResult.overview.lowestPackageLpa.toFixed(2)} LPA`
+                : "—"
+            }
+            subtitle="Minimum CTC offered"
+            icon={ArrowDownRight}
             tone="orange"
           />
           <StatCard
@@ -203,13 +201,6 @@ async function DashboardCoreSection({
             }
             subtitle="Across all offers"
             icon={TrendingUp}
-            tone="green"
-          />
-          <StatCard
-            title="Multiple Offers"
-            value={statsResult.overview.multiOfferStudents}
-            subtitle="Students with 2+ offers"
-            icon={Users}
             tone="blue"
           />
         </div>
