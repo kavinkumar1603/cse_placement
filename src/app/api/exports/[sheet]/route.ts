@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { DOMAIN_MATCH_MODES, PLACEMENT_STATUSES, SECTIONS } from "@/constants";
+import { DOMAIN_MATCH_MODES, PLACEMENT_STATUSES, ROUND_RESULTS, SECTIONS } from "@/constants";
 import { requireStaffApi } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
 import {
@@ -18,6 +18,7 @@ const sheetParamSchema = z.enum([
   "not-interested",
   "cgpa",
   "domains",
+  "company-round-sheet",
   "full",
   "template",
 ]);
@@ -26,6 +27,7 @@ const querySchema = z.object({
   section: z.enum([...SECTIONS, "ALL"]).optional(),
   status: z.enum([...PLACEMENT_STATUSES, "ALL"]).optional(),
   company: z.string().trim().max(120).optional(),
+  result: z.enum([...ROUND_RESULTS, "ALL"]).optional(),
   minCgpa: z.coerce.number().min(0).max(10).optional(),
   maxCgpa: z.coerce.number().min(0).max(10).optional(),
   arrearStatus: z.string().trim().max(40).optional(),
@@ -43,6 +45,7 @@ const FILE_LABEL: Record<ExportSheetKind, string> = {
   "not-interested": "NOT_INTERESTED",
   cgpa: "CGPA",
   domains: "DOMAINS_SKILLS",
+  "company-round-sheet": "COMPANY_ROUND_SHEET",
   full: "FULL_WORKBOOK",
   template: "IMPORT_TEMPLATE",
 };
@@ -80,6 +83,7 @@ export async function GET(
     section: searchParams.get("section") || undefined,
     status: searchParams.get("status") || undefined,
     company: searchParams.get("company") || undefined,
+    result: searchParams.get("result") || undefined,
     minCgpa: searchParams.get("minCgpa") || undefined,
     maxCgpa: searchParams.get("maxCgpa") || undefined,
     arrearStatus: searchParams.get("arrearStatus") || undefined,

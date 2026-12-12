@@ -22,6 +22,7 @@ import type { StaffProfile } from "@/types/auth";
 const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: "/dashboard", title: "Overview" },
   { prefix: "/recruitment", title: "Recruitment Drives" },
+  { prefix: "/company-round-sheet", title: "Company Round Sheet" },
   { prefix: "/domains", title: "Domains & Skills" },
   { prefix: "/placed", title: "Placed Students" },
   { prefix: "/non-placed", title: "Non-Placed Students" },

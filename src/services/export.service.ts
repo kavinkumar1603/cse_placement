@@ -1,7 +1,14 @@
 import "server-only";
 
 import ExcelJS from "exceljs";
-import { STATUS_META, type DomainMatchMode, type PlacementStatus, type Section } from "@/constants";
+import {
+  ROUND_RESULT_META,
+  STATUS_META,
+  type DomainMatchMode,
+  type PlacementStatus,
+  type RoundResult,
+  type Section,
+} from "@/constants";
 import { listAcademicRecords, type CgpaStudentRow } from "@/services/academic.service";
 import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
 import {
@@ -11,6 +18,7 @@ import {
 } from "@/services/dashboard.service";
 import { listDomains, listStudentsWithDomains } from "@/services/domain.service";
 import { listPlacedStudentsWithOffers, type PlacedStudentRow } from "@/services/placement.service";
+import { listCompanyRoundSheet } from "@/services/recruitment.service";
 import { listStudents, type StudentListItem } from "@/services/student.service";
 
 export type ExportSheetKind =
@@ -21,6 +29,7 @@ export type ExportSheetKind =
   | "not-interested"
   | "cgpa"
   | "domains"
+  | "company-round-sheet"
   | "full"
   | "template";
 
@@ -28,6 +37,7 @@ export interface ExportFilters {
   section?: Section | "ALL";
   status?: PlacementStatus | "ALL";
   company?: string;
+  result?: RoundResult | "ALL";
   minCgpa?: number;
   maxCgpa?: number;
   arrearStatus?: string;
@@ -601,6 +611,131 @@ async function addDomainsSheet(
   });
 }
 
+async function addCompanyRoundSheet(
+  workbook: ExcelJS.Workbook,
+  batchId: string,
+  batchYear: number,
+  filters: ExportFilters
+) {
+  const rows = await listCompanyRoundSheet(batchId, {
+    company: filters.company,
+    result: filters.result,
+    section: filters.section,
+    search: filters.search,
+  });
+
+  const sheet = workbook.addWorksheet("COMPANY ROUND SHEET");
+  const headers = [
+    "S.No",
+    "Register No",
+    "Roll No",
+    "Student Name",
+    "Section",
+    "CGPA",
+    "Overall Status",
+    "Company",
+    "Drive Title",
+    "Job Role",
+    "Current Round",
+    "Result",
+    "Eliminated Round",
+    "Eliminated Date",
+    "Remarks",
+  ];
+  const widths = [8, 18, 14, 26, 10, 10, 16, 26, 24, 22, 22, 18, 24, 16, 30];
+
+  addTitleBlock(
+    sheet,
+    batchYear,
+    "COMPANY ROUND SHEET — ROUND OUTCOMES & ELIMINATIONS",
+    headers.length
+  );
+  styleHeaderRow(sheet, 5, headers, widths);
+  sheet.autoFilter = { from: "A5", to: "O5" };
+
+  rows.forEach((r, idx) => {
+    const row = sheet.getRow(6 + idx);
+    row.values = [
+      idx + 1,
+      r.registerNo,
+      r.rollNo ?? "",
+      r.studentName,
+      r.section,
+      r.cgpa ?? "",
+      STATUS_META[r.overallStatus]?.label ?? r.overallStatus,
+      r.companyName,
+      r.driveTitle,
+      r.jobRole,
+      r.currentRoundName
+        ? r.currentRoundOrder
+          ? `R${r.currentRoundOrder}: ${r.currentRoundName}`
+          : r.currentRoundName
+        : "",
+      ROUND_RESULT_META[r.currentResult]?.label ?? r.currentResult,
+      r.eliminatedRoundName
+        ? r.eliminatedRoundOrder
+          ? `R${r.eliminatedRoundOrder}: ${r.eliminatedRoundName}`
+          : r.eliminatedRoundName
+        : "",
+      r.eliminatedAt ? r.eliminatedAt.slice(0, 10) : "",
+      r.remarks ?? "",
+    ];
+    applyRowBorders(row, headers.length);
+  });
+
+  const summarySheet = workbook.addWorksheet("COMPANY ROUND SUMMARY");
+  const summaryHeaders = [
+    "S.No",
+    "Company",
+    "Total Applicants",
+    "Eliminated / Rejected",
+    "Finally Selected",
+    "In Progress / Other",
+  ];
+  const summaryWidths = [8, 30, 18, 22, 18, 20];
+
+  addTitleBlock(
+    summarySheet,
+    batchYear,
+    "COMPANY-WISE ROUND OUTCOME SUMMARY",
+    summaryHeaders.length
+  );
+  styleHeaderRow(summarySheet, 5, summaryHeaders, summaryWidths);
+
+  const byCompany = new Map<
+    string,
+    { total: number; eliminated: number; selected: number; other: number }
+  >();
+  for (const r of rows) {
+    const entry = byCompany.get(r.companyName) ?? {
+      total: 0,
+      eliminated: 0,
+      selected: 0,
+      other: 0,
+    };
+    entry.total += 1;
+    if (r.currentResult === "ELIMINATED") entry.eliminated += 1;
+    else if (r.currentResult === "FINALLY_SELECTED") entry.selected += 1;
+    else entry.other += 1;
+    byCompany.set(r.companyName, entry);
+  }
+
+  Array.from(byCompany.entries())
+    .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]))
+    .forEach(([companyName, counts], idx) => {
+      const row = summarySheet.getRow(6 + idx);
+      row.values = [
+        idx + 1,
+        companyName,
+        counts.total,
+        counts.eliminated,
+        counts.selected,
+        counts.other,
+      ];
+      applyRowBorders(row, summaryHeaders.length);
+    });
+}
+
 export async function generateExportWorkbook(
   kind: ExportSheetKind,
   batchId: string,
@@ -625,6 +760,8 @@ export async function generateExportWorkbook(
     await addCgpaSheet(workbook, batchId, filters);
   } else if (kind === "domains") {
     await addDomainsSheet(workbook, batchId, batchYear, filters);
+  } else if (kind === "company-round-sheet") {
+    await addCompanyRoundSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "full") {
     const nonPlacedStatuses: PlacementStatus[] =
       filters.status && filters.status !== "ALL"
