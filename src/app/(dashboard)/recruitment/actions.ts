@@ -188,9 +188,12 @@ export async function updateRoundResultsAction(
   revalidatePath("/recruitment");
   revalidatePath("/company-round-sheet");
   revalidatePath("/dashboard");
+  revalidatePath("/master-data");
+  revalidatePath("/domains");
   revalidatePath("/placed");
   revalidatePath("/non-placed");
-  revalidatePath("/statistics");
+  revalidatePath("/not-interested");
+  revalidatePath("/cgpa");
   return {
     success: true,
     data: {
