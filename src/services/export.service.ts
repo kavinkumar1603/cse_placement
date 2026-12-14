@@ -30,6 +30,7 @@ export type ExportSheetKind =
   | "cgpa"
   | "domains"
   | "company-round-sheet"
+  | "master-data"
   | "full"
   | "template";
 
@@ -148,9 +149,9 @@ async function addStatusSheet(
   const { summary, percentage } = prefetched
     ? prefetched
     : await getDashboardSummary(batchId).then((res) => ({
-        summary: res.summary,
-        percentage: res.percentageData,
-      }));
+      summary: res.summary,
+      percentage: res.percentageData,
+    }));
 
   summary.rows.forEach((r, idx) => {
     const row = sheet.getRow(7 + idx);
@@ -206,8 +207,8 @@ async function addStatisticsSheet(
   const { companies } = prefetched ?? (await listCompanyStatistics(batchId));
   const filtered = filters.company
     ? companies.filter((c) =>
-        c.companyName.toLowerCase().includes(filters.company!.toLowerCase())
-      )
+      c.companyName.toLowerCase().includes(filters.company!.toLowerCase())
+    )
     : companies;
 
   filtered.forEach((c, idx) => {
@@ -542,9 +543,9 @@ async function addDomainsSheet(
   const selectedDomainNames =
     filters.domainIds && filters.domainIds.length > 0
       ? domains
-          .filter((d) => filters.domainIds!.includes(d.id))
-          .map((d) => d.name)
-          .join(", ")
+        .filter((d) => filters.domainIds!.includes(d.id))
+        .map((d) => d.name)
+        .join(", ")
       : "All Domains";
 
   addTitleBlock(
@@ -617,12 +618,18 @@ async function addCompanyRoundSheet(
   batchYear: number,
   filters: ExportFilters
 ) {
-  const rows = await listCompanyRoundSheet(batchId, {
+  const allRows = await listCompanyRoundSheet(batchId, {
     company: filters.company,
-    result: filters.result,
     section: filters.section,
     search: filters.search,
   });
+
+  const rows =
+    filters.result && filters.result !== "ALL"
+      ? allRows.filter(
+          (r) => (r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult) === filters.result
+        )
+      : allRows;
 
   const sheet = workbook.addWorksheet("COMPANY ROUND SHEET");
   const headers = [
@@ -654,6 +661,16 @@ async function addCompanyRoundSheet(
   sheet.autoFilter = { from: "A5", to: "O5" };
 
   rows.forEach((r, idx) => {
+    const effectiveResult = r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult;
+    const elimRoundName =
+      effectiveResult === "ELIMINATED"
+        ? (r.eliminatedRoundName ?? r.currentRoundName)
+        : r.eliminatedRoundName;
+    const elimRoundOrder =
+      effectiveResult === "ELIMINATED"
+        ? (r.eliminatedRoundOrder ?? r.currentRoundOrder)
+        : r.eliminatedRoundOrder;
+
     const row = sheet.getRow(6 + idx);
     row.values = [
       idx + 1,
@@ -671,11 +688,11 @@ async function addCompanyRoundSheet(
           ? `R${r.currentRoundOrder}: ${r.currentRoundName}`
           : r.currentRoundName
         : "",
-      ROUND_RESULT_META[r.currentResult]?.label ?? r.currentResult,
-      r.eliminatedRoundName
-        ? r.eliminatedRoundOrder
-          ? `R${r.eliminatedRoundOrder}: ${r.eliminatedRoundName}`
-          : r.eliminatedRoundName
+      ROUND_RESULT_META[effectiveResult]?.label ?? effectiveResult,
+      elimRoundName
+        ? elimRoundOrder
+          ? `R${elimRoundOrder}: ${elimRoundName}`
+          : elimRoundName
         : "",
       r.eliminatedAt ? r.eliminatedAt.slice(0, 10) : "",
       r.remarks ?? "",
@@ -707,6 +724,7 @@ async function addCompanyRoundSheet(
     { total: number; eliminated: number; selected: number; other: number }
   >();
   for (const r of rows) {
+    const effectiveResult = r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult;
     const entry = byCompany.get(r.companyName) ?? {
       total: 0,
       eliminated: 0,
@@ -714,8 +732,8 @@ async function addCompanyRoundSheet(
       other: 0,
     };
     entry.total += 1;
-    if (r.currentResult === "ELIMINATED") entry.eliminated += 1;
-    else if (r.currentResult === "FINALLY_SELECTED") entry.selected += 1;
+    if (effectiveResult === "ELIMINATED") entry.eliminated += 1;
+    else if (effectiveResult === "FINALLY_SELECTED") entry.selected += 1;
     else entry.other += 1;
     byCompany.set(r.companyName, entry);
   }
@@ -734,6 +752,78 @@ async function addCompanyRoundSheet(
       ];
       applyRowBorders(row, summaryHeaders.length);
     });
+}
+
+async function addMasterDataSheet(
+  workbook: ExcelJS.Workbook,
+  batchId: string,
+  batchYear: number,
+  filters: ExportFilters
+) {
+  const students = await listStudents(batchId, {
+    statuses:
+      filters.status && filters.status !== "ALL" ? [filters.status] : undefined,
+    section: filters.section,
+    search: filters.search,
+  });
+
+  const sheet = workbook.addWorksheet("MASTER DATA");
+  const headers = [
+    "S No",
+    "Roll No",
+    "Register No",
+    "Student Name",
+    "Section",
+    "Category",
+    "DOB",
+    "10th %",
+    "10th Board of Study",
+    "12th %",
+    "12th Board of Study",
+    "DIPLOMA",
+    "CGPA upto 5th sem",
+    "History Of Arrear",
+    "Hosteller/Dayscholars",
+    "Student Mobile No.",
+    "Alternate Mobile No.",
+    "Official Email Id",
+    "Personal Email Id",
+    "Address",
+  ];
+  const widths = [
+    8, 14, 18, 26, 10, 12, 14, 10, 22, 10, 22, 10, 18, 16, 22, 18, 18, 32, 30, 38,
+  ];
+
+  addTitleBlock(sheet, batchYear, "MASTER DATA — STUDENT DIRECTORY", headers.length);
+  styleHeaderRow(sheet, 5, headers, widths);
+  sheet.autoFilter = { from: "A5", to: "T5" };
+
+  students.forEach((s, idx) => {
+    const row = sheet.getRow(6 + idx);
+    row.values = [
+      idx + 1,
+      s.rollNo ?? "",
+      s.registerNo,
+      s.name,
+      s.section,
+      s.category ?? "",
+      s.dob ?? "",
+      s.tenthPercent ?? "",
+      s.tenthBoard ?? "",
+      s.twelfthPercent ?? "",
+      s.twelfthBoard ?? "",
+      s.diplomaPercent ?? "",
+      s.cgpa ?? "",
+      s.historyOfArrear,
+      s.hostellerDayscholar ?? "",
+      s.mobileNo ?? "",
+      s.altMobileNo ?? "",
+      s.officialEmail ?? "",
+      s.personalEmail ?? "",
+      s.address ?? "",
+    ];
+    applyRowBorders(row, headers.length);
+  });
 }
 
 export async function generateExportWorkbook(
@@ -762,6 +852,8 @@ export async function generateExportWorkbook(
     await addDomainsSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "company-round-sheet") {
     await addCompanyRoundSheet(workbook, batchId, batchYear, filters);
+  } else if (kind === "master-data") {
+    await addMasterDataSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "full") {
     const nonPlacedStatuses: PlacementStatus[] =
       filters.status && filters.status !== "ALL"

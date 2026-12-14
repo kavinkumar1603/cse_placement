@@ -19,6 +19,7 @@ const sheetParamSchema = z.enum([
   "cgpa",
   "domains",
   "company-round-sheet",
+  "master-data",
   "full",
   "template",
 ]);
@@ -46,6 +47,7 @@ const FILE_LABEL: Record<ExportSheetKind, string> = {
   cgpa: "CGPA",
   domains: "DOMAINS_SKILLS",
   "company-round-sheet": "COMPANY_ROUND_SHEET",
+  "master-data": "MASTER_DATA",
   full: "FULL_WORKBOOK",
   template: "IMPORT_TEMPLATE",
 };

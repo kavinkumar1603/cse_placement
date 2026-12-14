@@ -72,7 +72,7 @@ export const ROUND_RESULT_META: Record<
   { label: string; badgeClassName: string }
 > = {
   PENDING: {
-    label: "Pending",
+    label: "Applied",
     badgeClassName: "border-slate-200 bg-slate-100 text-slate-700",
   },
   SHORTLISTED: {

@@ -112,6 +112,7 @@ export function DriveDetailView({
   const [advanceToNext, setAdvanceToNext] = useState(true);
   const [isUpdatingResults, startUpdateResults] = useTransition();
   const [journeyApp, setJourneyApp] = useState<DriveApplicationRow | null>(null);
+  const [showPending, setShowPending] = useState(false);
 
   // Tab 2: Eligible Students & Domain Matching
   const [filterDomainIds, setFilterDomainIds] = useState<string[]>(
@@ -221,12 +222,23 @@ export function DriveDetailView({
     [drive.applications]
   );
 
+  const pendingCount = useMemo(
+    () => drive.applications.filter((a) => a.currentResult === "PENDING").length,
+    [drive.applications]
+  );
+
   const activeApplications = useMemo(
     () =>
-      drive.applications.filter(
-        (a) => a.currentResult !== "ELIMINATED" && a.currentResult !== "WITHDRAWN"
-      ),
-    [drive.applications]
+      drive.applications.filter((a) => {
+        if (a.currentResult === "ELIMINATED" || a.currentResult === "WITHDRAWN") {
+          return false;
+        }
+        if (!showPending && a.currentResult === "PENDING") {
+          return false;
+        }
+        return true;
+      }),
+    [drive.applications, showPending]
   );
 
   const applicantsTotal = activeApplications.length;
@@ -612,14 +624,30 @@ export function DriveDetailView({
                   Select one or more applicants below to update their round result individually or in bulk. Eliminated students are moved to the Company Round Sheet with their round details.
                 </CardDescription>
               </div>
-              {drive.eliminatedCount > 0 && (
-                <Link
-                  href="/company-round-sheet"
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
-                >
-                  {drive.eliminatedCount} Eliminated → Company Round Sheet
-                </Link>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {pendingCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setApplicantsPage(1);
+                      setShowPending((prev) => !prev);
+                    }}
+                    className="rounded-xl text-xs"
+                  >
+                    {showPending ? `Hide Pending (${pendingCount})` : `Show Pending (${pendingCount})`}
+                  </Button>
+                )}
+                {drive.eliminatedCount > 0 && (
+                  <Link
+                    href="/company-round-sheet"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+                  >
+                    {drive.eliminatedCount} Eliminated → Company Round Sheet
+                  </Link>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2 lg:grid-cols-5">

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowUpRight, Info, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +42,7 @@ interface StatCardProps {
   icon?: LucideIcon;
   iconClassName?: string;
   tone?: StatCardTone;
+  href?: string;
   className?: string;
 }
 
@@ -51,18 +53,13 @@ export function StatCard({
   icon: Icon,
   iconClassName,
   tone = "default",
+  href,
   className,
 }: StatCardProps) {
   const styles = TONE_STYLES[tone];
 
-  return (
-    <div
-      className={cn(
-        "relative flex flex-col justify-between rounded-2xl border p-4 transition-shadow hover:shadow-xs",
-        styles.container,
-        className
-      )}
-    >
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-2">
         {Icon && (
           <div
@@ -75,8 +72,17 @@ export function StatCard({
             <Icon className="h-5 w-5" aria-hidden="true" />
           </div>
         )}
-        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-black/10 text-muted-foreground/70">
-          <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        <span
+          className={cn(
+            "flex h-6 w-6 items-center justify-center rounded-full border border-black/10 text-muted-foreground/70 transition-colors",
+            href && "bg-white/70 text-foreground/70 group-hover:bg-white group-hover:text-foreground"
+          )}
+        >
+          {href ? (
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
         </span>
       </div>
 
@@ -99,6 +105,23 @@ export function StatCard({
           )}
         </div>
       </div>
-    </div>
+    </>
   );
+
+  const cardClassName = cn(
+    "group relative flex flex-col justify-between rounded-2xl border p-4 transition-all hover:shadow-xs",
+    href && "cursor-pointer hover:-translate-y-0.5",
+    styles.container,
+    className
+  );
+
+  if (href) {
+    return (
+      <Link href={href} className={cardClassName} aria-label={`Open ${title}`}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={cardClassName}>{content}</div>;
 }

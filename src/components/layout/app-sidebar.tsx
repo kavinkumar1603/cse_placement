@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BriefcaseBusiness,
   ClipboardList,
+  Database,
   FileSpreadsheet,
   GraduationCap,
   Layers,
@@ -39,6 +40,7 @@ interface NavItem {
 
 const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "STATUS - Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Master Data", href: "/master-data", icon: Database },
   { label: "Recruitment Drives", href: "/recruitment", icon: Target },
   { label: "Company Round Sheet", href: "/company-round-sheet", icon: ClipboardList },
   { label: "Domains & Skills", href: "/domains", icon: Layers },

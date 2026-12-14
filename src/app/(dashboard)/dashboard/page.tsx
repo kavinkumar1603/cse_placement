@@ -141,6 +141,7 @@ async function DashboardCoreSection({
             subtitle={`Batch ${batchYear} (A–D)`}
             icon={Users}
             tone="blue"
+            href="/master-data"
           />
           <StatCard
             title="Placed"
@@ -148,6 +149,7 @@ async function DashboardCoreSection({
             subtitle={`${percentageData.percentage}% • ${overview.totalOffers} total offers`}
             icon={CheckCircle2}
             tone="green"
+            href="/placed"
           />
           <StatCard
             title="Non Placed"
@@ -155,6 +157,7 @@ async function DashboardCoreSection({
             subtitle={`${overview.interestedCount} interested`}
             icon={Clock}
             tone="violet"
+            href="/non-placed"
           />
           <StatCard
             title="Not Interested"
@@ -162,6 +165,7 @@ async function DashboardCoreSection({
             subtitle="Higher studies / other paths"
             icon={UserX}
             tone="orange"
+            href="/not-interested"
           />
           <StatCard
             title="Companies Visited"
@@ -169,6 +173,7 @@ async function DashboardCoreSection({
             subtitle={`${statsResult.overview.multiOfferStudents} multi-offer students`}
             icon={Building2}
             tone="violet"
+            href="/recruitment"
           />
           <StatCard
             title="Highest Package"
@@ -180,6 +185,7 @@ async function DashboardCoreSection({
             subtitle="Top CTC offered"
             icon={Award}
             tone="green"
+            href="/placed"
           />
           <StatCard
             title="Least Package"
@@ -191,6 +197,7 @@ async function DashboardCoreSection({
             subtitle="Minimum CTC offered"
             icon={ArrowDownRight}
             tone="orange"
+            href="/placed"
           />
           <StatCard
             title="Average Package"
@@ -202,6 +209,7 @@ async function DashboardCoreSection({
             subtitle="Across all offers"
             icon={TrendingUp}
             tone="blue"
+            href="/placed"
           />
         </div>
       </div>

@@ -35,6 +35,10 @@ function formatDate(iso: string | null): string {
   return iso.slice(0, 10);
 }
 
+function getSheetResult(result: RoundResult): RoundResult {
+  return result === "PENDING" ? "ELIMINATED" : result;
+}
+
 export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetViewProps) {
   const [companyFilter, setCompanyFilter] = useState<string>("ALL");
   const [resultFilter, setResultFilter] = useState<RoundResult | "ALL">("ALL");
@@ -49,8 +53,9 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
+      const effectiveResult = getSheetResult(r.currentResult);
       if (companyFilter !== "ALL" && r.companyName !== companyFilter) return false;
-      if (resultFilter !== "ALL" && r.currentResult !== resultFilter) return false;
+      if (resultFilter !== "ALL" && effectiveResult !== resultFilter) return false;
       if (sectionFilter !== "ALL" && r.section !== sectionFilter) return false;
       if (!q) return true;
       return (
@@ -71,9 +76,10 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
     let selected = 0;
     let inProgress = 0;
     for (const r of filteredRows) {
-      if (r.currentResult === "ELIMINATED") eliminated += 1;
-      else if (r.currentResult === "FINALLY_SELECTED") selected += 1;
-      else if (r.currentResult !== "WITHDRAWN") inProgress += 1;
+      const effectiveResult = getSheetResult(r.currentResult);
+      if (effectiveResult === "ELIMINATED") eliminated += 1;
+      else if (effectiveResult === "FINALLY_SELECTED") selected += 1;
+      else if (effectiveResult !== "WITHDRAWN") inProgress += 1;
     }
     return {
       total: filteredRows.length,
@@ -148,13 +154,14 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
         id: "round",
         header: "Round / Eliminated In",
         cell: (row) => {
-          if (row.currentResult === "ELIMINATED" && row.eliminatedRoundName) {
+          const effectiveResult = getSheetResult(row.currentResult);
+          const roundName = row.eliminatedRoundName ?? row.currentRoundName;
+          const roundOrder = row.eliminatedRoundOrder ?? row.currentRoundOrder;
+          if (effectiveResult === "ELIMINATED" && roundName) {
             return (
               <div>
                 <p className="font-medium text-rose-700">
-                  {row.eliminatedRoundOrder
-                    ? `R${row.eliminatedRoundOrder}: ${row.eliminatedRoundName}`
-                    : row.eliminatedRoundName}
+                  {roundOrder ? `R${roundOrder}: ${roundName}` : roundName}
                 </p>
                 <p className="text-[11px] text-muted-foreground">Eliminated round</p>
               </div>
@@ -178,14 +185,14 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
         id: "currentResult",
         header: "Result",
         cell: (row) => {
-          const meta = ROUND_RESULT_META[row.currentResult];
+          const meta = ROUND_RESULT_META[getSheetResult(row.currentResult)];
           return (
             <Badge variant="outline" className={meta.badgeClassName}>
               {meta.label}
             </Badge>
           );
         },
-        sortValue: (row) => row.currentResult,
+        sortValue: (row) => getSheetResult(row.currentResult),
       },
       {
         id: "eliminatedAt",
@@ -287,7 +294,9 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
                   onValueChange={(val) => setCompanyFilter(val ?? "ALL")}
                 >
                   <SelectTrigger className="w-48">
-                    <SelectValue placeholder="All Companies" />
+                    <SelectValue>
+                      {companyFilter === "ALL" ? "All Companies" : companyFilter}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Companies</SelectItem>
@@ -304,11 +313,15 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
                   onValueChange={(val) => setResultFilter((val ?? "ALL") as RoundResult | "ALL")}
                 >
                   <SelectTrigger className="w-44">
-                    <SelectValue placeholder="All Results" />
+                    <SelectValue>
+                      {resultFilter === "ALL"
+                        ? "All Results"
+                        : ROUND_RESULT_META[resultFilter].label}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Results</SelectItem>
-                    {ROUND_RESULTS.map((res) => (
+                    {ROUND_RESULTS.filter((res) => res !== "PENDING").map((res) => (
                       <SelectItem key={res} value={res}>
                         {ROUND_RESULT_META[res].label}
                       </SelectItem>
@@ -321,7 +334,9 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
                   onValueChange={(val) => setSectionFilter((val ?? "ALL") as Section | "ALL")}
                 >
                   <SelectTrigger className="w-36">
-                    <SelectValue placeholder="All Sections" />
+                    <SelectValue>
+                      {sectionFilter === "ALL" ? "All Sections" : `Section ${sectionFilter}`}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Sections</SelectItem>
