@@ -28,7 +28,7 @@ export type ExportSheetKind =
   | "non-placed"
   | "not-interested"
   | "cgpa"
-  | "domains"
+  | "domains" 
   | "company-round-sheet"
   | "master-data"
   | "full"
