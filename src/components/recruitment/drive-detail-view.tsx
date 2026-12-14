@@ -35,6 +35,7 @@ import {
 import type { RoundResultSnapshot } from "@/lib/validations/recruitment";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
+import { invalidateStudentProfileCache } from "@/components/students/student-profile-drawer";
 
 const DriveFormDialog = dynamic(
   () => import("@/components/recruitment/drive-form-dialog").then((m) => m.DriveFormDialog),
@@ -411,6 +412,7 @@ export function DriveDetailView({
             }
           : undefined
       );
+      invalidateStudentProfileCache();
       setSelectedAppIds([]);
       setResultRemarks("");
       router.refresh();

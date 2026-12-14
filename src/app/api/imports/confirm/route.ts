@@ -64,7 +64,10 @@ export async function POST(request: Request) {
       CACHE_TAGS.recruitment,
     ]);
     revalidatePath("/dashboard");
-    revalidatePath("/statistics");
+    revalidatePath("/master-data");
+    revalidatePath("/domains");
+    revalidatePath("/recruitment");
+    revalidatePath("/company-round-sheet");
     revalidatePath("/placed");
     revalidatePath("/non-placed");
     revalidatePath("/not-interested");

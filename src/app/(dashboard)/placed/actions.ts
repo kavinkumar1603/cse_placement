@@ -41,8 +41,12 @@ function revalidatePlacementRoutes() {
   revalidatePath("/placed");
   revalidatePath("/non-placed");
   revalidatePath("/not-interested");
+  revalidatePath("/master-data");
+  revalidatePath("/domains");
+  revalidatePath("/cgpa");
+  revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
   revalidatePath("/dashboard");
-  revalidatePath("/statistics");
 }
 
 export async function createOfferAction(input: OfferFormInput): Promise<OfferActionResult> {

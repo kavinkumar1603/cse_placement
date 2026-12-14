@@ -21,6 +21,7 @@ import { ExportButton } from "@/components/excel/export-button";
 import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
+import { StatusBadge } from "@/components/placement/status-badge";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -208,65 +209,8 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
         sortValue: (row) => row.section,
       },
       {
-        id: "category",
-        header: "Category",
-        cell: (row) => <span className="text-xs">{row.category ?? ""}</span>,
-        sortValue: (row) => row.category ?? "",
-      },
-      {
-        id: "dob",
-        header: "DOB",
-        cell: (row) => <span className="whitespace-nowrap text-xs tabular-nums">{row.dob ?? ""}</span>,
-        sortValue: (row) => row.dob ?? "",
-      },
-      {
-        id: "tenthPercent",
-        header: "10th %",
-        align: "right",
-        cell: (row) => (
-          <span className="text-xs tabular-nums">
-            {row.tenthPercent !== null ? row.tenthPercent : ""}
-          </span>
-        ),
-        sortValue: (row) => row.tenthPercent ?? -1,
-      },
-      {
-        id: "tenthBoard",
-        header: "10th Board of Study",
-        cell: (row) => <span className="whitespace-nowrap text-xs">{row.tenthBoard ?? ""}</span>,
-        sortValue: (row) => row.tenthBoard ?? "",
-      },
-      {
-        id: "twelfthPercent",
-        header: "12th %",
-        align: "right",
-        cell: (row) => (
-          <span className="text-xs tabular-nums">
-            {row.twelfthPercent !== null ? row.twelfthPercent : ""}
-          </span>
-        ),
-        sortValue: (row) => row.twelfthPercent ?? -1,
-      },
-      {
-        id: "twelfthBoard",
-        header: "12th Board of Study",
-        cell: (row) => <span className="whitespace-nowrap text-xs">{row.twelfthBoard ?? ""}</span>,
-        sortValue: (row) => row.twelfthBoard ?? "",
-      },
-      {
-        id: "diplomaPercent",
-        header: "DIPLOMA",
-        align: "right",
-        cell: (row) => (
-          <span className="text-xs tabular-nums">
-            {row.diplomaPercent !== null ? row.diplomaPercent : ""}
-          </span>
-        ),
-        sortValue: (row) => row.diplomaPercent ?? -1,
-      },
-      {
         id: "cgpa",
-        header: "CGPA upto 5th sem",
+        header: "CGPA",
         align: "right",
         cell: (row) => (
           <span className="tabular-nums font-semibold">
@@ -276,57 +220,16 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
         sortValue: (row) => row.cgpa ?? -1,
       },
       {
-        id: "historyOfArrear",
-        header: "History Of Arrear",
-        align: "right",
-        cell: (row) => (
-          <span className="text-xs tabular-nums">{row.historyOfArrear}</span>
-        ),
-        sortValue: (row) => row.historyOfArrear,
-      },
-      {
-        id: "hostellerDayscholar",
-        header: "Hosteller/Dayscholars",
-        cell: (row) => (
-          <span className="whitespace-nowrap text-xs">{row.hostellerDayscholar ?? ""}</span>
-        ),
-        sortValue: (row) => row.hostellerDayscholar ?? "",
+        id: "status",
+        header: "Status",
+        cell: (row) => <StatusBadge status={row.status} />,
+        sortValue: (row) => row.status,
       },
       {
         id: "mobileNo",
-        header: "Student Mobile No.",
+        header: "Mobile No.",
         cell: (row) => (
           <span className="whitespace-nowrap text-xs tabular-nums">{row.mobileNo ?? ""}</span>
-        ),
-      },
-      {
-        id: "altMobileNo",
-        header: "Alternate Mobile No.",
-        cell: (row) => (
-          <span className="whitespace-nowrap text-xs tabular-nums">{row.altMobileNo ?? ""}</span>
-        ),
-      },
-      {
-        id: "officialEmail",
-        header: "Official Email Id",
-        cell: (row) => (
-          <span className="whitespace-nowrap text-xs">{row.officialEmail ?? ""}</span>
-        ),
-      },
-      {
-        id: "personalEmail",
-        header: "Personal Email Id",
-        cell: (row) => (
-          <span className="whitespace-nowrap text-xs">{row.personalEmail ?? ""}</span>
-        ),
-      },
-      {
-        id: "address",
-        header: "Address",
-        cell: (row) => (
-          <span className="block max-w-64 truncate text-xs" title={row.address ?? ""}>
-            {row.address ?? ""}
-          </span>
         ),
       },
       {

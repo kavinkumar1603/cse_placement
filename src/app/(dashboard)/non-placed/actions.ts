@@ -41,6 +41,12 @@ function revalidateStudentRoutes() {
   revalidatePath("/placed");
   revalidatePath("/not-interested");
   revalidatePath("/master-data");
+<<<<<<< HEAD
+=======
+  revalidatePath("/domains");
+  revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
+>>>>>>> 110ebff9de22ce3554afef745f0950a587e6774d
   revalidatePath("/dashboard");
   revalidatePath("/cgpa");
 }

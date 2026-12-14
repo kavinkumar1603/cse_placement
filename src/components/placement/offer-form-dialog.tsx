@@ -7,6 +7,7 @@ import { Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { createOfferAction, updateOfferAction } from "@/app/(dashboard)/placed/actions";
 import { invalidateCompanyStudentsCache } from "@/components/placement/company-detail-drawer";
+import { invalidateStudentProfileCache } from "@/components/students/student-profile-drawer";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -150,6 +151,7 @@ export function OfferFormDialog({
       }
 
       invalidateCompanyStudentsCache();
+      invalidateStudentProfileCache(values.studentId);
       toast.success(isEdit ? "Offer updated." : "Placement offer added.");
       onOpenChange(false);
     });
