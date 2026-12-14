@@ -39,7 +39,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { SECTIONS, type DomainMatchMode, type Section } from "@/constants";
+import {
+  SECTIONS,
+  SELECTABLE_PLACEMENT_STATUSES,
+  STATUS_META,
+  type DomainMatchMode,
+  type PlacementStatus,
+  type Section,
+} from "@/constants";
 import type { DomainItem, StudentDomainRow } from "@/services/domain.service";
 
 interface DomainsViewProps {
@@ -55,9 +62,11 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
   const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([]);
   const [matchMode, setMatchMode] = useState<DomainMatchMode>("ANY");
   const [section, setSection] = useState<Section | "ALL">("ALL");
+  const [statusFilter, setStatusFilter] = useState<PlacementStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DOMAINS_PAGE_SIZE);
 
   // Add domain dialog
   const [addDomainOpen, setAddDomainOpen] = useState(false);
@@ -75,6 +84,13 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
     const q = deferredSearch.trim().toLowerCase();
     return allStudents.filter((st) => {
       if (section !== "ALL" && st.section !== section) return false;
+      if (statusFilter !== "ALL") {
+        if (statusFilter === "non_placed") {
+          if (st.status !== "non_placed" && st.status !== "interested") return false;
+        } else if (st.status !== statusFilter) {
+          return false;
+        }
+      }
       if (q) {
         const matchesSearch =
           st.name.toLowerCase().includes(q) ||
@@ -92,15 +108,15 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
       }
       return true;
     });
-  }, [allStudents, section, deferredSearch, selectedDomainIds, matchMode]);
+  }, [allStudents, section, statusFilter, deferredSearch, selectedDomainIds, matchMode]);
 
   const totalItems = filteredStudents.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / DOMAINS_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * DOMAINS_PAGE_SIZE;
+  const startIndex = (currentPage - 1) * pageSize;
   const paginatedStudents = useMemo(
-    () => filteredStudents.slice(startIndex, startIndex + DOMAINS_PAGE_SIZE),
-    [filteredStudents, startIndex]
+    () => filteredStudents.slice(startIndex, startIndex + pageSize),
+    [filteredStudents, startIndex, pageSize]
   );
 
   const toggleFilterDomain = (domainId: string) => {
@@ -301,6 +317,29 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               </SelectContent>
             </Select>
 
+            <Select
+              value={statusFilter}
+              onValueChange={(val) => {
+                const st = (val ?? "ALL") as PlacementStatus | "ALL";
+                setPage(1);
+                setStatusFilter(st);
+              }}
+            >
+              <SelectTrigger className="w-36" aria-label="Filter by placement status">
+                <SelectValue>
+                  {statusFilter === "ALL" ? "All Statuses" : STATUS_META[statusFilter].label}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Statuses</SelectItem>
+                {SELECTABLE_PLACEMENT_STATUSES.map((st) => (
+                  <SelectItem key={st} value={st}>
+                    {STATUS_META[st].label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
             {selectedDomainIds.length > 0 && (
               <Button
                 variant="outline"
@@ -418,8 +457,12 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 totalPages={totalPages}
                 totalItems={totalItems}
                 startIndex={startIndex}
-                pageSize={DOMAINS_PAGE_SIZE}
+                pageSize={pageSize}
                 onPageChange={setPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
               />
             )}
           </div>

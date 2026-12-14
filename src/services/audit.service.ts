@@ -13,7 +13,7 @@ export interface AuditLogItem {
   createdAt: string;
 }
 
-export async function listAuditLogs(): Promise<AuditLogItem[]> {
+export async function listAuditLogs(limit = 1000): Promise<AuditLogItem[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("audit_logs")
@@ -21,7 +21,7 @@ export async function listAuditLogs(): Promise<AuditLogItem[]> {
       "id, actor_id, action, entity_type, entity_id, details, created_at, profiles(full_name, email)"
     )
     .order("created_at", { ascending: false })
-    .limit(250);
+    .limit(limit);
 
   if (error || !data) {
     return [];

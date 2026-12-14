@@ -9,6 +9,12 @@ export const PLACEMENT_STATUSES = [
 ] as const;
 export type PlacementStatus = (typeof PLACEMENT_STATUSES)[number];
 
+export const SELECTABLE_PLACEMENT_STATUSES = [
+  "placed",
+  "non_placed",
+  "not_interested",
+] as const;
+
 export interface StatusStyleMeta {
   label: string;
   badgeClassName: string;

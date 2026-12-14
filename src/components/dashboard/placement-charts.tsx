@@ -42,13 +42,8 @@ export function PlacementCharts({
     { name: STATUS_META.placed.label, value: overview.placedCount, color: STATUS_META.placed.chartColor },
     {
       name: STATUS_META.non_placed.label,
-      value: overview.nonPlacedCount,
+      value: overview.nonPlacedCount + overview.interestedCount,
       color: STATUS_META.non_placed.chartColor,
-    },
-    {
-      name: STATUS_META.interested.label,
-      value: overview.interestedCount,
-      color: STATUS_META.interested.chartColor,
     },
     {
       name: STATUS_META.not_interested.label,

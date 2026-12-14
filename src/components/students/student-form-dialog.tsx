@@ -26,7 +26,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ARREAR_STATUSES, PLACEMENT_STATUSES, SECTIONS, STATUS_META } from "@/constants";
+import {
+  ARREAR_STATUSES,
+  SECTIONS,
+  SELECTABLE_PLACEMENT_STATUSES,
+  STATUS_META,
+} from "@/constants";
 import { studentFormSchema, type StudentFormInput } from "@/lib/validations/student";
 import type { StudentListItem } from "@/services/student.service";
 
@@ -402,7 +407,7 @@ export function StudentFormDialog({
                         <SelectValue placeholder="Select status" />
                       </SelectTrigger>
                       <SelectContent>
-                        {PLACEMENT_STATUSES.map((st) => (
+                        {SELECTABLE_PLACEMENT_STATUSES.map((st) => (
                           <SelectItem key={st} value={st}>
                             {STATUS_META[st].label}
                           </SelectItem>

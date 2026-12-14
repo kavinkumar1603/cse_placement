@@ -148,14 +148,15 @@ export function AuditLogsView({ logs }: AuditLogsViewProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit Logs"
-        description="Admin-only trail of staff actions, edits, status changes, and imports."
+        title="Master Log"
+        description="Complete trail of all staff actions, student edits, status changes, recruitment drives, and Excel imports."
       />
 
       <DataTable
         data={filteredLogs}
         columns={columns}
         getRowKey={(row) => row.id}
+        pageSize={20}
         searchPlaceholder="Search action, user, or record ID..."
         searchableText={searchableText}
         filterSlot={

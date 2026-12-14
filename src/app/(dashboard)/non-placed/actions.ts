@@ -17,6 +17,7 @@ import {
 import {
   createStudent,
   deleteStudent,
+  deleteStudents,
   getStudentById,
   updateStudent,
   updateStudentStatus,
@@ -39,6 +40,7 @@ function revalidateStudentRoutes() {
   revalidatePath("/non-placed");
   revalidatePath("/placed");
   revalidatePath("/not-interested");
+  revalidatePath("/master-data");
   revalidatePath("/dashboard");
   revalidatePath("/cgpa");
 }
@@ -175,6 +177,26 @@ export async function deleteStudentAction(
     return {
       success: false,
       error: err instanceof Error ? err.message : "Failed to delete student.",
+    };
+  }
+}
+
+export async function deleteStudentsAction(
+  studentIds: string[]
+): Promise<StudentActionResult<{ deletedCount: number }>> {
+  const admin = await requireAdmin();
+  if (!Array.isArray(studentIds) || studentIds.length === 0) {
+    return { success: false, error: "Select at least one student." };
+  }
+
+  try {
+    const deletedCount = await deleteStudents(studentIds, admin.userId);
+    revalidateStudentRoutes();
+    return { success: true, data: { deletedCount } };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to delete selected students.",
     };
   }
 }

@@ -51,9 +51,6 @@ export function SectionSummaryTable({ summary, percentage }: SectionSummaryTable
                   Non Placed
                 </TableHead>
                 <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
-                  Interested
-                </TableHead>
-                <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
                   Not Interested
                 </TableHead>
                 <TableHead className="py-3 text-right text-xs font-semibold text-muted-foreground">
@@ -79,12 +76,7 @@ export function SectionSummaryTable({ summary, percentage }: SectionSummaryTable
                   </TableCell>
                   <TableCell className="py-3.5 text-right tabular-nums">
                     <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-600">
-                      {row.nonPlaced}
-                    </span>
-                  </TableCell>
-                  <TableCell className="py-3.5 text-right tabular-nums">
-                    <span className="inline-flex min-w-10 items-center justify-center rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-600">
-                      {row.interested}
+                      {row.nonPlaced + row.interested}
                     </span>
                   </TableCell>
                   <TableCell className="py-3.5 text-right tabular-nums">
@@ -105,10 +97,7 @@ export function SectionSummaryTable({ summary, percentage }: SectionSummaryTable
                   {totals.placed}
                 </TableCell>
                 <TableCell className="py-3.5 text-right tabular-nums text-amber-600">
-                  {totals.nonPlaced}
-                </TableCell>
-                <TableCell className="py-3.5 text-right tabular-nums text-sky-600">
-                  {totals.interested}
+                  {totals.nonPlaced + totals.interested}
                 </TableCell>
                 <TableCell className="py-3.5 text-right tabular-nums text-slate-600">
                   {totals.notInterested}

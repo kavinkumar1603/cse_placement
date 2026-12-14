@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Clock,
@@ -9,16 +10,21 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Trash2,
   Users,
   UserX,
 } from "lucide-react";
+import { toast } from "sonner";
+import { deleteStudentsAction } from "@/app/(dashboard)/non-placed/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionTabs, type SectionFilterValue } from "@/components/placement/section-tabs";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -27,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  PLACEMENT_STATUSES,
+  SELECTABLE_PLACEMENT_STATUSES,
   STATUS_META,
   type PlacementStatus,
 } from "@/constants";
@@ -53,13 +59,33 @@ interface MasterDataViewProps {
 }
 
 export function MasterDataView({ students, canDelete, batchYear }: MasterDataViewProps) {
+  const router = useRouter();
   const [section, setSection] = useState<SectionFilterValue>("ALL");
   const [statusFilter, setStatusFilter] = useState<PlacementStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const [viewingStudent, setViewingStudent] = useState<StudentListItem | null>(null);
   const [editingStudent, setEditingStudent] = useState<StudentListItem | null>(null);
   const [statusStudent, setStatusStudent] = useState<StudentListItem | null>(null);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [removeTarget, setRemoveTarget] = useState<{ ids: string[]; label: string } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [isDeleting, startDelete] = useTransition();
+
+  const handleConfirmRemove = () => {
+    if (!removeTarget || removeTarget.ids.length === 0) return;
+    const idsToDelete = removeTarget.ids;
+    startDelete(async () => {
+      const res = await deleteStudentsAction(idsToDelete);
+      if (!res.success) {
+        toast.error(res.error ?? "Unable to remove student(s).");
+        return;
+      }
+      toast.success(`Removed ${res.data?.deletedCount ?? idsToDelete.length} student(s).`);
+      setSelectedStudentIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
+      setRemoveTarget(null);
+      router.refresh();
+    });
+  };
 
   const counts = useMemo(() => {
     let placed = 0;
@@ -82,7 +108,13 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
     const q = search.trim().toLowerCase();
     return students.filter((s) => {
       if (section !== "ALL" && s.section !== section) return false;
-      if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
+      if (statusFilter !== "ALL") {
+        if (statusFilter === "non_placed") {
+          if (s.status !== "non_placed" && s.status !== "interested") return false;
+        } else if (s.status !== statusFilter) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -99,8 +131,44 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
     [filtered]
   );
 
+  const selectedIdSet = useMemo(() => new Set(selectedStudentIds), [selectedStudentIds]);
+  const allFilteredSelected =
+    indexedRows.length > 0 && indexedRows.every((r) => selectedIdSet.has(r.id));
+
   const columns = useMemo<DataTableColumn<StudentListItem & { sNo: number }>[]>(
     () => [
+      ...(canDelete
+        ? [
+            {
+              id: "select",
+              header: (
+                <Checkbox
+                  checked={allFilteredSelected}
+                  onCheckedChange={(c) => {
+                    if (c === true) {
+                      setSelectedStudentIds(indexedRows.map((r) => r.id));
+                    } else {
+                      setSelectedStudentIds([]);
+                    }
+                  }}
+                  aria-label="Select all students"
+                />
+              ),
+              cell: (row: StudentListItem & { sNo: number }) => (
+                <Checkbox
+                  checked={selectedIdSet.has(row.id)}
+                  onCheckedChange={(c) =>
+                    setSelectedStudentIds((prev) =>
+                      c === true ? [...prev, row.id] : prev.filter((id) => id !== row.id)
+                    )
+                  }
+                  aria-label={`Select ${row.name}`}
+                />
+              ),
+              className: "w-10",
+            },
+          ]
+        : []),
       {
         id: "sNo",
         header: "S No",
@@ -297,11 +365,29 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
             </Button>
+            {canDelete && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                onClick={() =>
+                  setRemoveTarget({
+                    ids: [row.id],
+                    label: `${row.name} (${row.registerNo})`,
+                  })
+                }
+                aria-label={`Remove ${row.name}`}
+                title="Remove student"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         ),
       },
     ],
-    []
+    [canDelete, allFilteredSelected, indexedRows, selectedIdSet]
   );
 
   return (
@@ -367,13 +453,33 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
       </div>
 
       <Card className="rounded-2xl border border-border bg-white shadow-xs">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-bold tracking-tight">
-            Student Master Directory ({filtered.length})
-          </CardTitle>
-          <CardDescription>
-            Click any student to inspect their complete profile, academics, offers, and recruitment history.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-2 pb-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold tracking-tight">
+              Student Master Directory ({filtered.length})
+            </CardTitle>
+            <CardDescription>
+              Click any student to inspect their complete profile, academics, offers, and recruitment history.
+            </CardDescription>
+          </div>
+          {canDelete && selectedStudentIds.length > 0 && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() =>
+                setRemoveTarget({
+                  ids: selectedStudentIds,
+                  label: `${selectedStudentIds.length} selected student(s)`,
+                })
+              }
+              className="rounded-xl"
+            >
+              <Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Remove Selected ({selectedStudentIds.length})
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
           <DataTable
@@ -401,7 +507,7 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Statuses</SelectItem>
-                    {PLACEMENT_STATUSES.map((st) => (
+                    {SELECTABLE_PLACEMENT_STATUSES.map((st) => (
                       <SelectItem key={st} value={st}>
                         {STATUS_META[st].label}
                       </SelectItem>
@@ -461,6 +567,19 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
           student={statusStudent}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTarget(null);
+        }}
+        title="Remove Student"
+        description={`Are you sure you want to permanently remove ${removeTarget?.label ?? "this student"} from Master Data? This action cannot be undone.`}
+        confirmLabel="Remove"
+        variant="destructive"
+        isLoading={isDeleting}
+        onConfirm={handleConfirmRemove}
+      />
     </div>
   );
 }

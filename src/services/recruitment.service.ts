@@ -15,13 +15,20 @@ import { fetchDomainsWithClient, type DomainItem } from "@/services/domain.servi
 import type { Database } from "@/types/database";
 import {
   addDriveApplicantsSchema,
+  importDriveStudentsSchema,
   recruitmentDriveSchema,
   recruitmentRoundSchema,
+  removeDriveApplicantsSchema,
   roundResultUpdateSchema,
+  undoRoundUpdateSchema,
   type AddDriveApplicantsInput,
+  type ImportDriveStudentsInput,
   type RecruitmentDriveInput,
   type RecruitmentRoundInput,
+  type RemoveDriveApplicantsInput,
+  type RoundResultSnapshot,
   type RoundResultUpdateInput,
+  type UndoRoundUpdateInput,
 } from "@/lib/validations/recruitment";
 
 export interface RecruitmentDriveSummary {
@@ -777,13 +784,409 @@ export async function addStudentsToDrive(
   return { success: true, addedCount: eligibleIds.length, skippedCount };
 }
 
+function resolveDriveRoundId(
+  rounds: Array<{ id: string; name: string; round_order: number }>,
+  rawRound: string | null | undefined
+): string | null {
+  if (rounds.length === 0) return null;
+  const text = rawRound?.trim();
+  if (!text) return rounds[0].id;
+
+  const stripped = text.replace(/^\d+\.\s*/, "").trim().toLowerCase();
+  const byName = rounds.find(
+    (r) => r.name.trim().toLowerCase() === text.toLowerCase() || r.name.trim().toLowerCase() === stripped
+  );
+  if (byName) return byName.id;
+
+  if (/^\d+$/.test(text)) {
+    const order = Number.parseInt(text, 10);
+    const byOrder = rounds.find((r) => r.round_order === order);
+    if (byOrder) return byOrder.id;
+  }
+
+  return rounds[0].id;
+}
+
+export async function importStudentsToDriveFromExcel(
+  batchId: string,
+  input: ImportDriveStudentsInput,
+  actorId: string
+): Promise<{
+  success: boolean;
+  addedCount?: number;
+  skippedCount?: number;
+  createdStudentsCount?: number;
+  rowErrors?: string[];
+  error?: string;
+}> {
+  const parsed = importDriveStudentsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid import data" };
+  }
+
+  const supabase = await createClient();
+  const { driveId, rows } = parsed.data;
+
+  // Deduplicate by rollNo (last occurrence wins if repeated in file)
+  const dedupMap = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const normalizedRoll = row.rollNo.trim().toUpperCase();
+    dedupMap.set(normalizedRoll, {
+      ...row,
+      rollNo: normalizedRoll,
+      registerNo: row.registerNo ? row.registerNo.trim().toUpperCase() : null,
+      collegeMail: row.collegeMail.trim().toLowerCase(),
+      personalMail: row.personalMail.trim().toLowerCase(),
+    });
+  }
+  const uniqueRows = Array.from(dedupMap.values());
+
+  const [roundsRes, studentsRes, existingAppsRes] = await Promise.all([
+    supabase
+      .from("recruitment_rounds")
+      .select("id, name, round_order")
+      .eq("drive_id", driveId)
+      .order("round_order", { ascending: true }),
+    supabase
+      .from("students")
+      .select(
+        "id, register_no, roll_no, gender, dob, mobile_no, official_email, personal_email, student_academics(tenth_percent, twelfth_percent, diploma_percent, cgpa)"
+      )
+      .eq("batch_id", batchId),
+    supabase
+      .from("drive_applications")
+      .select("student_id")
+      .eq("drive_id", driveId),
+  ]);
+
+  const rounds = roundsRes.data ?? [];
+  const existingStudents = studentsRes.data ?? [];
+  const studentByReg = new Map<string, (typeof existingStudents)[number]>();
+  const studentByRoll = new Map<string, (typeof existingStudents)[number]>();
+  const studentByEmail = new Map<string, (typeof existingStudents)[number]>();
+  const usedRollNos = new Set<string>();
+  const usedRegNos = new Set<string>();
+
+  for (const st of existingStudents) {
+    const regKey = st.register_no.trim().toUpperCase();
+    studentByReg.set(regKey, st);
+    usedRegNos.add(regKey);
+    if (st.roll_no) {
+      const rollKey = st.roll_no.trim().toUpperCase();
+      studentByRoll.set(rollKey, st);
+      usedRollNos.add(rollKey);
+    }
+    if (st.official_email) {
+      studentByEmail.set(st.official_email.trim().toLowerCase(), st);
+    }
+    if (st.personal_email) {
+      studentByEmail.set(st.personal_email.trim().toLowerCase(), st);
+    }
+  }
+  const existingDriveStudents = new Set((existingAppsRes.data ?? []).map((a) => a.student_id));
+
+  const findMasterStudent = (row: (typeof uniqueRows)[number]) => {
+    if (row.registerNo && studentByReg.has(row.registerNo)) {
+      return studentByReg.get(row.registerNo)!;
+    }
+    if (studentByRoll.has(row.rollNo)) {
+      return studentByRoll.get(row.rollNo)!;
+    }
+    if (studentByEmail.has(row.collegeMail)) {
+      return studentByEmail.get(row.collegeMail)!;
+    }
+    if (studentByEmail.has(row.personalMail)) {
+      return studentByEmail.get(row.personalMail)!;
+    }
+    return null;
+  };
+
+  const rowErrors: string[] = [];
+  const resolvedStudentIds = new Map<string, string>();
+  const newStudentPayloads: Array<{
+    row: (typeof uniqueRows)[number];
+    registerNo: string;
+    rollNo: string | null;
+  }> = [];
+
+  for (const row of uniqueRows) {
+    const matched = findMasterStudent(row);
+    if (matched) {
+      resolvedStudentIds.set(row.rollNo, matched.id);
+
+      // Backfill any missing optional fields in Master DB if provided in Excel
+      const studentPatch: Database["public"]["Tables"]["students"]["Update"] = {};
+      if (!matched.gender && row.gender) studentPatch.gender = row.gender;
+      if (!matched.dob && row.dob) studentPatch.dob = row.dob;
+      if (!matched.mobile_no && row.mobileNo) studentPatch.mobile_no = row.mobileNo;
+      if (!matched.official_email && row.collegeMail) studentPatch.official_email = row.collegeMail;
+      if (!matched.personal_email && row.personalMail) studentPatch.personal_email = row.personalMail;
+      if (Object.keys(studentPatch).length > 0) {
+        await supabase.from("students").update(studentPatch).eq("id", matched.id);
+      }
+
+      const acad = Array.isArray(matched.student_academics)
+        ? matched.student_academics[0]
+        : matched.student_academics;
+      const acadPatch: Database["public"]["Tables"]["student_academics"]["Update"] = {};
+      if (acad) {
+        if (acad.tenth_percent === null && row.tenthPercent !== null) {
+          acadPatch.tenth_percent = row.tenthPercent;
+        }
+        if (acad.twelfth_percent === null && row.twelfthPercent !== null) {
+          acadPatch.twelfth_percent = row.twelfthPercent;
+        }
+        if (acad.diploma_percent === null && row.diplomaPercent !== null) {
+          acadPatch.diploma_percent = row.diplomaPercent;
+        }
+        if (acad.cgpa === null && row.cgpa !== null) {
+          acadPatch.cgpa = row.cgpa;
+        }
+        if (Object.keys(acadPatch).length > 0) {
+          await supabase.from("student_academics").update(acadPatch).eq("student_id", matched.id);
+        }
+      }
+      continue;
+    }
+
+    const candidateReg = row.registerNo ?? row.rollNo;
+    if (usedRegNos.has(candidateReg)) {
+      rowErrors.push(`Register No "${candidateReg}" already exists in Master DB.`);
+      continue;
+    }
+    usedRegNos.add(candidateReg);
+
+    const safeRoll = !usedRollNos.has(row.rollNo) ? row.rollNo : null;
+    if (!safeRoll) {
+      rowErrors.push(
+        `Roll No "${row.rollNo}" is already assigned to another student; created ${candidateReg} without duplicate Roll No.`
+      );
+    } else {
+      usedRollNos.add(safeRoll);
+    }
+    newStudentPayloads.push({ row, registerNo: candidateReg, rollNo: safeRoll });
+  }
+
+  let createdStudentsCount = 0;
+  if (newStudentPayloads.length > 0) {
+    const { data: createdStudents, error: createErr } = await supabase
+      .from("students")
+      .insert(
+        newStudentPayloads.map(({ row, registerNo, rollNo }) => ({
+          batch_id: batchId,
+          register_no: registerNo,
+          roll_no: rollNo,
+          name: row.studentName.trim(),
+          section: row.section,
+          gender: row.gender,
+          dob: row.dob,
+          mobile_no: row.mobileNo,
+          official_email: row.collegeMail,
+          personal_email: row.personalMail,
+        }))
+      )
+      .select("id, register_no");
+
+    if (createErr) {
+      return { success: false, error: `Failed to create new students: ${createErr.message}` };
+    }
+
+    const createdList = createdStudents ?? [];
+    createdStudentsCount = createdList.length;
+
+    const payloadByReg = new Map(newStudentPayloads.map((p) => [p.registerNo, p.row]));
+    for (const st of createdList) {
+      const regKey = st.register_no.trim().toUpperCase();
+      const matchedRow = payloadByReg.get(regKey);
+      if (matchedRow) {
+        resolvedStudentIds.set(matchedRow.rollNo, st.id);
+      }
+    }
+
+    await Promise.all([
+      supabase.from("student_academics").insert(
+        createdList.map((st) => {
+          const r = payloadByReg.get(st.register_no.trim().toUpperCase());
+          return {
+            student_id: st.id,
+            tenth_percent: r?.tenthPercent ?? null,
+            twelfth_percent: r?.twelfthPercent ?? null,
+            diploma_percent: r?.diplomaPercent ?? null,
+            cgpa: r?.cgpa ?? null,
+          };
+        })
+      ),
+      supabase.from("student_status").insert(
+        createdList.map((st) => ({
+          student_id: st.id,
+          status: "non_placed" as const,
+          updated_by: actorId,
+        }))
+      ),
+    ]);
+  }
+
+  const nowIso = new Date().toISOString();
+  const applicationsToInsert: Array<{
+    drive_id: string;
+    student_id: string;
+    current_round_id: string | null;
+    current_result: (typeof uniqueRows)[number]["currentResult"];
+    eliminated_round_id: string | null;
+    eliminated_at: string | null;
+    selected_at: string | null;
+    remarks: string | null;
+    added_by: string;
+    updated_by: string;
+  }> = [];
+
+  let skippedCount = 0;
+  for (const row of uniqueRows) {
+    const studentId = resolvedStudentIds.get(row.rollNo);
+    if (!studentId) continue;
+
+    if (existingDriveStudents.has(studentId)) {
+      skippedCount++;
+      continue;
+    }
+
+    const roundId = resolveDriveRoundId(rounds, row.currentRound);
+    const isEliminated = row.currentResult === "ELIMINATED";
+    const isSelected = row.currentResult === "FINALLY_SELECTED";
+    const combinedRemarks =
+      row.remarks?.trim() || (row.resumeLink ? `Resume: ${row.resumeLink}` : null);
+
+    applicationsToInsert.push({
+      drive_id: driveId,
+      student_id: studentId,
+      current_round_id: roundId,
+      current_result: row.currentResult,
+      eliminated_round_id: isEliminated ? roundId : null,
+      eliminated_at: isEliminated ? nowIso : null,
+      selected_at: isSelected ? nowIso : null,
+      remarks: combinedRemarks,
+      added_by: actorId,
+      updated_by: actorId,
+    });
+  }
+
+  if (applicationsToInsert.length === 0) {
+    if (createdStudentsCount === 0 && skippedCount > 0) {
+      return {
+        success: false,
+        error: "All students in the Excel file are already in this drive.",
+      };
+    }
+    if (rowErrors.length > 0 && skippedCount === 0) {
+      return {
+        success: false,
+        error: rowErrors[0],
+      };
+    }
+  }
+
+  let addedCount = 0;
+  if (applicationsToInsert.length > 0) {
+    const { data: insertedApps, error: insertAppsErr } = await supabase
+      .from("drive_applications")
+      .insert(applicationsToInsert)
+      .select("id, current_round_id, current_result, remarks");
+
+    if (insertAppsErr) {
+      return { success: false, error: insertAppsErr.message };
+    }
+
+    const insertedList = insertedApps ?? [];
+    addedCount = insertedList.length;
+
+    const historyRows = insertedList
+      .filter((app) => app.current_round_id !== null)
+      .map((app) => ({
+        application_id: app.id,
+        round_id: app.current_round_id!,
+        result: app.current_result,
+        remarks: app.remarks ?? "Imported via Excel",
+        recorded_by: actorId,
+      }));
+
+    if (historyRows.length > 0) {
+      await supabase.from("round_results_history").insert(historyRows);
+    }
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "DRIVE_APPLICANTS_EXCEL_IMPORTED",
+    entity_type: "recruitment_drive",
+    entity_id: driveId,
+    details: {
+      added: addedCount,
+      skipped: skippedCount,
+      created_students: createdStudentsCount,
+    },
+  });
+
+  return {
+    success: true,
+    addedCount,
+    skippedCount,
+    createdStudentsCount,
+    rowErrors,
+  };
+}
+
+export async function removeStudentsFromDrive(
+  input: RemoveDriveApplicantsInput,
+  actorId: string
+): Promise<{ success: boolean; removedCount?: number; error?: string }> {
+  const parsed = removeDriveApplicantsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid selection" };
+  }
+
+  const supabase = await createClient();
+  const { driveId, applicationIds } = parsed.data;
+
+  const { data: deleted, error } = await supabase
+    .from("drive_applications")
+    .delete()
+    .eq("drive_id", driveId)
+    .in("id", applicationIds)
+    .select("id");
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  const removedCount = deleted?.length ?? 0;
+  if (removedCount === 0) {
+    return {
+      success: false,
+      error: "Unable to remove applicants. Admin permission is required or records were not found.",
+    };
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "DRIVE_APPLICANTS_REMOVED",
+    entity_type: "recruitment_drive",
+    entity_id: driveId,
+    details: { removed: removedCount },
+  });
+
+  return { success: true, removedCount };
+}
+
 export async function updateDriveRoundResults(
   input: RoundResultUpdateInput,
   actorId: string
 ): Promise<{
   success: boolean;
   updated?: number;
+  eliminatedCount?: number;
   finallySelected?: number;
+  nextRoundId?: string | null;
+  undoSnapshots?: RoundResultSnapshot[];
   error?: string;
 }> {
   const parsed = roundResultUpdateSchema.safeParse(input);
@@ -793,6 +1196,62 @@ export async function updateDriveRoundResults(
 
   const supabase = await createClient();
   const d = parsed.data;
+  const shouldAdvance =
+    d.advanceToNext && (d.result === "CLEARED" || d.result === "SHORTLISTED");
+  const shouldEliminateUnselected =
+    d.eliminateUnselected && (d.result === "CLEARED" || d.result === "SHORTLISTED");
+
+  const { data: roundsData } = await supabase
+    .from("recruitment_rounds")
+    .select("id, name, round_order")
+    .eq("drive_id", d.driveId)
+    .order("round_order", { ascending: true });
+
+  const rounds = roundsData ?? [];
+  const currentRound = rounds.find((r) => r.id === d.roundId) ?? null;
+  const nextRound = currentRound
+    ? rounds.find((r) => r.round_order > currentRound.round_order) ?? null
+    : null;
+
+  let unselectedIds: string[] = [];
+  if (shouldEliminateUnselected) {
+    const selectedSet = new Set(d.applicationIds);
+    const { data: inRoundApps } = await supabase
+      .from("drive_applications")
+      .select("id, current_result")
+      .eq("drive_id", d.driveId)
+      .eq("current_round_id", d.roundId);
+
+    unselectedIds = (inRoundApps ?? [])
+      .filter(
+        (a) =>
+          !selectedSet.has(a.id) &&
+          a.current_result !== "ELIMINATED" &&
+          a.current_result !== "WITHDRAWN" &&
+          a.current_result !== "FINALLY_SELECTED"
+      )
+      .map((a) => a.id);
+  }
+
+  const allAffectedIds = Array.from(new Set([...d.applicationIds, ...unselectedIds]));
+  const { data: beforeRows } = await supabase
+    .from("drive_applications")
+    .select(
+      "id, current_round_id, current_result, eliminated_round_id, eliminated_at, selected_at, remarks"
+    )
+    .eq("drive_id", d.driveId)
+    .in("id", allAffectedIds);
+
+  const undoSnapshots: RoundResultSnapshot[] = (beforeRows ?? []).map((r) => ({
+    id: r.id,
+    currentRoundId: r.current_round_id,
+    currentResult: r.current_result as RoundResult,
+    eliminatedRoundId: r.eliminated_round_id,
+    eliminatedAt: r.eliminated_at,
+    selectedAt: r.selected_at,
+    remarks: r.remarks,
+  }));
+
   const { data, error } = await supabase.rpc("update_drive_round_results", {
     p_drive_id: d.driveId,
     p_application_ids: d.applicationIds,
@@ -807,12 +1266,87 @@ export async function updateDriveRoundResults(
     return { success: false, error: error.message };
   }
 
+  // Also advance SHORTLISTED applicants to the next round when advanceToNext is enabled
+  if (d.result === "SHORTLISTED" && shouldAdvance && nextRound) {
+    await supabase
+      .from("drive_applications")
+      .update({
+        current_round_id: nextRound.id,
+        current_result: "PENDING",
+        updated_by: actorId,
+      })
+      .eq("drive_id", d.driveId)
+      .in("id", d.applicationIds);
+  }
+
+  let eliminatedCount = 0;
+  if (unselectedIds.length > 0) {
+    const elimRes = await supabase.rpc("update_drive_round_results", {
+      p_drive_id: d.driveId,
+      p_application_ids: unselectedIds,
+      p_round_id: d.roundId,
+      p_result: "ELIMINATED",
+      p_remarks: currentRound
+        ? `Not shortlisted in ${currentRound.name}`
+        : "Not shortlisted",
+      p_advance_to_next: false,
+      p_actor_id: actorId,
+    });
+    if (!elimRes.error) {
+      eliminatedCount = unselectedIds.length;
+    }
+  }
+
   const resObj = (data ?? {}) as { updated?: number; finally_selected?: number };
   return {
     success: true,
     updated: resObj.updated ?? 0,
+    eliminatedCount,
     finallySelected: resObj.finally_selected ?? 0,
+    nextRoundId: shouldAdvance && nextRound ? nextRound.id : null,
+    undoSnapshots,
   };
+}
+
+export async function undoDriveRoundUpdate(
+  input: UndoRoundUpdateInput,
+  actorId: string
+): Promise<{ success: boolean; restoredCount?: number; error?: string }> {
+  const parsed = undoRoundUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid undo payload" };
+  }
+
+  const supabase = await createClient();
+  const { driveId, snapshots } = parsed.data;
+
+  await Promise.all(
+    snapshots.map((snap) =>
+      supabase
+        .from("drive_applications")
+        .update({
+          current_round_id: snap.currentRoundId,
+          current_result: snap.currentResult,
+          eliminated_round_id: snap.eliminatedRoundId,
+          eliminated_at: snap.eliminatedAt,
+          selected_at: snap.selectedAt,
+          remarks: snap.remarks,
+          updated_by: actorId,
+        })
+        .eq("drive_id", driveId)
+        .eq("id", snap.id)
+    )
+  );
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "DRIVE_ROUND_RESULTS_UNDONE",
+    entity_type: "recruitment_drive",
+    entity_id: driveId,
+    details: { restored: snapshots.length },
+  });
+
+  return { success: true, restoredCount: snapshots.length };
 }
 
 export async function getStudentRecruitmentHistory(

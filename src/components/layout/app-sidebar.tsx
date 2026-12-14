@@ -53,7 +53,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
 
 const ADMIN_NAV_ITEMS: NavItem[] = [
   { label: "Staff & Settings", href: "/settings", icon: Settings },
-  { label: "Audit Logs", href: "/audit-logs", icon: ShieldCheck },
+  { label: "Master Log", href: "/audit-logs", icon: ShieldCheck },
 ];
 
 interface AppSidebarProps {

@@ -523,3 +523,30 @@ export async function deleteStudent(studentId: string, actorId: string): Promise
     details: {},
   });
 }
+
+export async function deleteStudents(studentIds: string[], actorId: string): Promise<number> {
+  const uniqueIds = Array.from(new Set(studentIds)).filter(Boolean);
+  if (uniqueIds.length === 0) return 0;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .delete()
+    .in("id", uniqueIds)
+    .select("id");
+
+  if (error) {
+    throw new Error("Unable to delete selected students.");
+  }
+
+  const deletedCount = data?.length ?? 0;
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "student.bulk_delete",
+    entity_type: "students",
+    entity_id: null,
+    details: { count: deletedCount, student_ids: uniqueIds },
+  });
+
+  return deletedCount;
+}

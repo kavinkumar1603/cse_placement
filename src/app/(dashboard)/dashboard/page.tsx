@@ -154,7 +154,7 @@ async function DashboardCoreSection({
           <StatCard
             title="Non Placed"
             value={overview.nonPlacedCount + overview.interestedCount}
-            subtitle={`${overview.interestedCount} interested`}
+            subtitle="Active & eligible"
             icon={Clock}
             tone="violet"
             href="/non-placed"

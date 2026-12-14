@@ -78,6 +78,7 @@ export function PlacedView({
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PLACED_PAGE_SIZE);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const [offerOptions, setOfferOptions] = useState<OfferFormOptions | null>(
@@ -134,12 +135,12 @@ export function PlacedView({
   }, [students, sectionFilter, deferredSearch]);
 
   const totalItems = filteredStudents.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PLACED_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * PLACED_PAGE_SIZE;
+  const startIndex = (currentPage - 1) * pageSize;
   const paginatedStudents = useMemo(
-    () => filteredStudents.slice(startIndex, startIndex + PLACED_PAGE_SIZE),
-    [filteredStudents, startIndex]
+    () => filteredStudents.slice(startIndex, startIndex + pageSize),
+    [filteredStudents, startIndex, pageSize]
   );
 
   const toggleExpand = (studentId: string) => {
@@ -492,8 +493,12 @@ export function PlacedView({
               totalPages={totalPages}
               totalItems={totalItems}
               startIndex={startIndex}
-              pageSize={PLACED_PAGE_SIZE}
+              pageSize={pageSize}
               onPageChange={setPage}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize);
+                setPage(1);
+              }}
             />
             </div>
           )}

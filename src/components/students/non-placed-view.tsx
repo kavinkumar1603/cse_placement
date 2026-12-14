@@ -2,7 +2,7 @@
 
 import { useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
-import { CheckCircle2, Clock, Eye, Pencil, Plus, RefreshCw, Sparkles, Trash2, Users } from "lucide-react";
+import { CheckCircle2, Clock, Eye, Pencil, Plus, RefreshCw, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentAction } from "@/app/(dashboard)/non-placed/actions";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -40,7 +40,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ARREAR_STATUSES } from "@/constants";
 import type { StudentListItem } from "@/services/student.service";
 
@@ -50,10 +49,7 @@ interface NonPlacedViewProps {
   batchYear: number;
 }
 
-type StatusTabValue = "ALL" | "non_placed" | "interested";
-
 export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewProps) {
-  const [statusTab, setStatusTab] = useState<StatusTabValue>("ALL");
   const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
   const [arrearFilter, setArrearFilter] = useState<string>("ALL");
   const [minCgpa, setMinCgpa] = useState("");
@@ -73,7 +69,6 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     const max = deferredMaxCgpa.trim() !== "" ? Number(deferredMaxCgpa) : null;
 
     return students.filter((student) => {
-      if (statusTab !== "ALL" && student.status !== statusTab) return false;
       if (sectionFilter !== "ALL" && student.section !== sectionFilter) return false;
       if (
         arrearFilter !== "ALL" &&
@@ -89,7 +84,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
       }
       return true;
     });
-  }, [students, statusTab, sectionFilter, arrearFilter, deferredMinCgpa, deferredMaxCgpa]);
+  }, [students, sectionFilter, arrearFilter, deferredMinCgpa, deferredMaxCgpa]);
 
   const handleConfirmDelete = () => {
     if (!deletingStudent) return;
@@ -260,14 +255,6 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     },
   ], [canDelete]);
 
-  const nonPlacedCount = useMemo(
-    () => students.filter((s) => s.status === "non_placed").length,
-    [students]
-  );
-  const interestedCount = useMemo(
-    () => students.filter((s) => s.status === "interested").length,
-    [students]
-  );
   const zeroArrearCount = useMemo(
     () => students.filter((s) => s.standingArrears === 0).length,
     [students]
@@ -277,7 +264,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
     <div className="space-y-6">
       <PageHeader
         title="NON_PLACED Students"
-        description={`Batch ${batchYear} students awaiting placement (Non-Placed & Interested).`}
+        description={`Batch ${batchYear} students awaiting placement.`}
         actions={
           <>
             <ImportButton sheet="NON_PLACED" label="Import NON_PLACED" />
@@ -286,7 +273,6 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
               label="Export NON_PLACED sheet"
               params={{
                 section: sectionFilter,
-                status: statusTab,
                 minCgpa: minCgpa || undefined,
                 maxCgpa: maxCgpa || undefined,
                 arrearStatus: arrearFilter,
@@ -305,7 +291,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
       />
 
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard
             title="Total Awaiting"
             value={students.length}
@@ -315,17 +301,10 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
           />
           <StatCard
             title="Non-Placed"
-            value={nonPlacedCount}
+            value={students.length}
             subtitle="Active pool"
             icon={Clock}
             tone="orange"
-          />
-          <StatCard
-            title="Interested"
-            value={interestedCount}
-            subtitle="Actively preparing"
-            icon={Sparkles}
-            tone="violet"
           />
           <StatCard
             title="Zero Standing Arrears"
@@ -344,25 +323,10 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
               Eligible & Awaiting Students
             </CardTitle>
             <CardDescription>
-              Filter by placement status, section, CGPA range, or arrear status.
+              Filter by section, CGPA range, or arrear status.
             </CardDescription>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Tabs
-              value={statusTab}
-              onValueChange={(val) => setStatusTab(val as StatusTabValue)}
-            >
-              <TabsList>
-                <TabsTrigger value="ALL">All ({students.length})</TabsTrigger>
-                <TabsTrigger value="non_placed">
-                  Non-Placed ({nonPlacedCount})
-                </TabsTrigger>
-                <TabsTrigger value="interested">
-                  Interested ({interestedCount})
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
             <SectionTabs value={sectionFilter} onValueChange={setSectionFilter} />
           </div>
         </CardHeader>

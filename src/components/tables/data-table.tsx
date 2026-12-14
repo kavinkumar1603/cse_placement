@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 export interface DataTableColumn<TData> {
   id: string;
-  header: string;
+  header: ReactNode;
   cell: (row: TData) => ReactNode;
   sortValue?: (row: TData) => string | number | null | undefined;
   align?: "left" | "right";
@@ -67,6 +67,7 @@ export function DataTable<TData>({
   const [sortColumnId, setSortColumnId] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [page, setPage] = useState(1);
+  const [currentPageSize, setCurrentPageSize] = useState(pageSize);
 
   const activeSearch = searchValue !== undefined ? searchValue : internalSearch;
   const deferredSearch = useDeferredValue(activeSearch);
@@ -114,10 +115,10 @@ export function DataTable<TData>({
   }, [filteredData, columns, sortColumnId, sortDirection]);
 
   const totalItems = sortedData.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const totalPages = Math.max(1, Math.ceil(totalItems / currentPageSize));
   const currentPage = Math.min(page, totalPages);
-  const startIndex = (currentPage - 1) * pageSize;
-  const paginatedData = sortedData.slice(startIndex, startIndex + pageSize);
+  const startIndex = (currentPage - 1) * currentPageSize;
+  const paginatedData = sortedData.slice(startIndex, startIndex + currentPageSize);
 
   const toggleSort = (columnId: string) => {
     setPage(1);
@@ -242,8 +243,12 @@ export function DataTable<TData>({
             totalPages={totalPages}
             totalItems={totalItems}
             startIndex={startIndex}
-            pageSize={pageSize}
+            pageSize={currentPageSize}
             onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setCurrentPageSize(nextSize);
+              setPage(1);
+            }}
           />
         </div>
       )}

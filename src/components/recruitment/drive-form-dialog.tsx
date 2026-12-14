@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Plus } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { Download, FileSpreadsheet, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   createCompanyForRecruitmentAction,
   createDriveAction,
+  importDriveStudentsAction,
   updateDriveAction,
 } from "@/app/(dashboard)/recruitment/actions";
+import {
+  buildDriveStudentsTemplateBuffer,
+  parseDriveStudentsWorkbook,
+  toDriveImportRows,
+  type DriveStudentsParseResult,
+} from "@/lib/excel/parsers/drive-students.parser";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -125,7 +132,47 @@ export function DriveFormDialog({
   const [roundsText, setRoundsText] = useState(
     "Profile Shortlisting, Online Assessment, Technical Round 1, Technical Round 2, HR Interview, Final Selection"
   );
+  const excelInputRef = useRef<HTMLInputElement | null>(null);
+  const [excelFileName, setExcelFileName] = useState("");
+  const [excelParseResult, setExcelParseResult] = useState<DriveStudentsParseResult | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const handleExcelFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buffer = await file.arrayBuffer();
+      const parsed = parseDriveStudentsWorkbook(buffer);
+      setExcelFileName(file.name);
+      setExcelParseResult(parsed);
+      if (parsed.rows.length === 0 && parsed.errors.length > 0) {
+        toast.error(parsed.errors[0].message);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to read Excel file.");
+    }
+  };
+
+  const clearExcelFile = () => {
+    setExcelFileName("");
+    setExcelParseResult(null);
+    if (excelInputRef.current) {
+      excelInputRef.current.value = "";
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    const buffer = buildDriveStudentsTemplateBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "drive-students-template.xlsx";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleSubmit = () => {
     if (!companyId) {
@@ -173,9 +220,26 @@ export function DriveFormDialog({
           toast.error(res.error ?? "Failed to create drive.");
           return;
         }
-        toast.success("Recruitment drive created.");
+        const createdDriveId = res.data?.driveId;
+        if (createdDriveId && excelParseResult && excelParseResult.rows.length > 0) {
+          const importRes = await importDriveStudentsAction({
+            driveId: createdDriveId,
+            rows: toDriveImportRows(excelParseResult.rows),
+          });
+          if (importRes.success && importRes.data) {
+            toast.success(
+              `Recruitment drive created & ${importRes.data.addedCount} student(s) imported.`
+            );
+          } else {
+            toast.warning(
+              `Drive created, but Excel import failed: ${importRes.error ?? "Unknown error"}`
+            );
+          }
+        } else {
+          toast.success("Recruitment drive created.");
+        }
         onOpenChange(false);
-        onSaved?.(res.data?.driveId);
+        onSaved?.(createdDriveId);
       }
     });
   };
@@ -546,17 +610,81 @@ export function DriveFormDialog({
           </div>
 
           {!isEdit && (
-            <div className="space-y-1.5">
-              <Label htmlFor="initial-rounds" className="text-xs font-semibold">
-                Initial Recruitment Rounds (comma-separated)
-              </Label>
-              <Input
-                id="initial-rounds"
-                value={roundsText}
-                onChange={(e) => setRoundsText(e.target.value)}
-                className="h-9 bg-white"
-              />
-            </div>
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="initial-rounds" className="text-xs font-semibold">
+                  Initial Recruitment Rounds (comma-separated)
+                </Label>
+                <Input
+                  id="initial-rounds"
+                  value={roundsText}
+                  onChange={(e) => setRoundsText(e.target.value)}
+                  className="h-9 bg-white"
+                />
+              </div>
+
+              <div className="space-y-2.5 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <FileSpreadsheet className="h-4 w-4 text-[#7367f0]" aria-hidden="true" />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Import Students from Excel (Optional)
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadTemplate}
+                    className="h-7 rounded-lg bg-white text-[11px]"
+                  >
+                    <Download className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Template
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Mandatory: <strong>ROLL NO, NAME, DEPT, COLLEGE DOMAIN MAIL ID, PERSONAL MAIL ID</strong>. Optional fields (Gender, DOB, 10th/12th/Diploma %, CGPA, Mobile, Resume Link) fall back to Master DB if omitted.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={excelInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={handleExcelFileChange}
+                    className="block w-full max-w-xs cursor-pointer text-xs text-muted-foreground file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#7367f0]/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#7367f0] hover:file:bg-[#7367f0]/20"
+                  />
+                  {excelFileName && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={clearExcelFile}
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                    >
+                      <X className="mr-1 h-3 w-3" aria-hidden="true" />
+                      Clear
+                    </Button>
+                  )}
+                </div>
+                {excelParseResult && (
+                  <div className="text-xs">
+                    <span className="font-semibold text-emerald-700">
+                      {excelParseResult.rows.length} valid student(s) ready to import
+                    </span>
+                    {excelParseResult.ignoredColumns.length > 0 && (
+                      <span className="ml-2 text-muted-foreground">
+                        • Ignored {excelParseResult.ignoredColumns.length} extra column(s)
+                      </span>
+                    )}
+                    {excelParseResult.errors.length > 0 && (
+                      <span className="ml-2 text-rose-600">
+                        • {excelParseResult.errors.length} row error(s)
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 

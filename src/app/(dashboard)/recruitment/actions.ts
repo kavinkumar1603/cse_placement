@@ -6,9 +6,13 @@ import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
 import type {
   AddDriveApplicantsInput,
+  ImportDriveStudentsInput,
   RecruitmentDriveInput,
   RecruitmentRoundInput,
+  RemoveDriveApplicantsInput,
+  RoundResultSnapshot,
   RoundResultUpdateInput,
+  UndoRoundUpdateInput,
 } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import { createCompany } from "@/services/company.service";
@@ -19,7 +23,10 @@ import {
   createRecruitmentDrive,
   deleteRecruitmentRound,
   getStudentRecruitmentHistory,
+  importStudentsToDriveFromExcel,
+  removeStudentsFromDrive,
   reorderRecruitmentRounds,
+  undoDriveRoundUpdate,
   updateDriveRoundResults,
   updateRecruitmentDrive,
   updateRecruitmentRound,
@@ -170,9 +177,85 @@ export async function addStudentsToDriveAction(
   };
 }
 
+export async function importDriveStudentsAction(
+  input: ImportDriveStudentsInput
+): Promise<
+  ActionResult<{
+    addedCount: number;
+    skippedCount: number;
+    createdStudentsCount: number;
+    rowErrors: string[];
+  }>
+> {
+  const staff = await requireStaff();
+  const activeBatch = await getActiveBatch();
+  if (!activeBatch) {
+    return { success: false, error: "No active batch configured." };
+  }
+
+  const result = await importStudentsToDriveFromExcel(activeBatch.id, input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+
+  revalidatePlacementCaches([
+    CACHE_TAGS.recruitment,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+  ]);
+  revalidatePath("/recruitment");
+  revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePath("/company-round-sheet");
+  revalidatePath("/dashboard");
+  revalidatePath("/non-placed");
+  revalidatePath("/master-data");
+
+  return {
+    success: true,
+    data: {
+      addedCount: result.addedCount ?? 0,
+      skippedCount: result.skippedCount ?? 0,
+      createdStudentsCount: result.createdStudentsCount ?? 0,
+      rowErrors: result.rowErrors ?? [],
+    },
+  };
+}
+
+export async function removeStudentsFromDriveAction(
+  input: RemoveDriveApplicantsInput
+): Promise<ActionResult<{ removedCount: number }>> {
+  const staff = await requireStaff();
+  const result = await removeStudentsFromDrive(input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+  revalidatePlacementCaches([
+    CACHE_TAGS.recruitment,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+  ]);
+  revalidatePath("/recruitment");
+  revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePath("/company-round-sheet");
+  revalidatePath("/dashboard");
+  return {
+    success: true,
+    data: { removedCount: result.removedCount ?? 0 },
+  };
+}
+
 export async function updateRoundResultsAction(
   input: RoundResultUpdateInput
-): Promise<ActionResult<{ updated: number; finallySelected: number }>> {
+): Promise<
+  ActionResult<{
+    updated: number;
+    eliminatedCount: number;
+    finallySelected: number;
+    nextRoundId: string | null;
+    undoSnapshots: RoundResultSnapshot[];
+  }>
+> {
   const staff = await requireStaff();
   const result = await updateDriveRoundResults(input, staff.userId);
   if (!result.success) {
@@ -195,8 +278,35 @@ export async function updateRoundResultsAction(
     success: true,
     data: {
       updated: result.updated ?? 0,
+      eliminatedCount: result.eliminatedCount ?? 0,
       finallySelected: result.finallySelected ?? 0,
+      nextRoundId: result.nextRoundId ?? null,
+      undoSnapshots: result.undoSnapshots ?? [],
     },
+  };
+}
+
+export async function undoRoundResultsAction(
+  input: UndoRoundUpdateInput
+): Promise<ActionResult<{ restoredCount: number }>> {
+  const staff = await requireStaff();
+  const result = await undoDriveRoundUpdate(input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error };
+  }
+  revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePlacementCaches([
+    CACHE_TAGS.recruitment,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+  ]);
+  revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
+  revalidatePath("/dashboard");
+  return {
+    success: true,
+    data: { restoredCount: result.restoredCount ?? 0 },
   };
 }
 

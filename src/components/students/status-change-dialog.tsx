@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PLACEMENT_STATUSES, STATUS_META } from "@/constants";
+import { SELECTABLE_PLACEMENT_STATUSES, STATUS_META } from "@/constants";
 import { statusChangeSchema, type StatusChangeInput } from "@/lib/validations/student";
 import type { StudentListItem } from "@/services/student.service";
 
@@ -109,7 +109,7 @@ export function StatusChangeDialog({
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
                   <SelectContent>
-                    {PLACEMENT_STATUSES.map((st) => (
+                    {SELECTABLE_PLACEMENT_STATUSES.map((st) => (
                       <SelectItem key={st} value={st}>
                         {STATUS_META[st].label}
                       </SelectItem>

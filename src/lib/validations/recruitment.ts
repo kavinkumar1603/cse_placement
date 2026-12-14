@@ -79,9 +79,29 @@ export const roundResultUpdateSchema = z.object({
   result: z.enum(ROUND_RESULTS),
   remarks: z.string().trim().max(500).optional().default(""),
   advanceToNext: z.boolean().default(false),
+  eliminateUnselected: z.boolean().default(false),
 });
 
 export type RoundResultUpdateInput = z.infer<typeof roundResultUpdateSchema>;
+
+export const roundResultSnapshotSchema = z.object({
+  id: z.string().uuid(),
+  currentRoundId: z.string().uuid().nullable(),
+  currentResult: z.enum(ROUND_RESULTS),
+  eliminatedRoundId: z.string().uuid().nullable(),
+  eliminatedAt: z.string().nullable(),
+  selectedAt: z.string().nullable(),
+  remarks: z.string().nullable(),
+});
+
+export type RoundResultSnapshot = z.infer<typeof roundResultSnapshotSchema>;
+
+export const undoRoundUpdateSchema = z.object({
+  driveId: z.string().uuid(),
+  snapshots: z.array(roundResultSnapshotSchema).min(1),
+});
+
+export type UndoRoundUpdateInput = z.infer<typeof undoRoundUpdateSchema>;
 
 export const addDriveApplicantsSchema = z.object({
   driveId: z.string().uuid(),
@@ -90,3 +110,40 @@ export const addDriveApplicantsSchema = z.object({
 });
 
 export type AddDriveApplicantsInput = z.infer<typeof addDriveApplicantsSchema>;
+
+export const importDriveStudentRowSchema = z.object({
+  rollNo: z.string().trim().min(1, "Roll No is required").max(50),
+  studentName: z.string().trim().min(1, "Name is required").max(150),
+  dept: z.string().trim().min(1, "Dept is required").max(50),
+  section: z.enum(SECTIONS).default("A"),
+  collegeMail: z.string().trim().email("Valid College Domain Mail ID is required").max(200),
+  personalMail: z.string().trim().email("Valid Personal Mail ID is required").max(200),
+  registerNo: z.string().trim().max(50).nullable().optional().default(null),
+  gender: z.string().trim().max(30).nullable().optional().default(null),
+  dob: z.string().trim().max(30).nullable().optional().default(null),
+  tenthPercent: z.number().min(0).max(100).nullable().optional().default(null),
+  twelfthPercent: z.number().min(0).max(100).nullable().optional().default(null),
+  diplomaPercent: z.number().min(0).max(100).nullable().optional().default(null),
+  cgpa: z.number().min(0).max(10).nullable().optional().default(null),
+  mobileNo: z.string().trim().max(20).nullable().optional().default(null),
+  resumeLink: z.string().trim().max(500).nullable().optional().default(null),
+  currentRound: z.string().trim().max(100).nullable().optional().default(null),
+  currentResult: z.enum(ROUND_RESULTS).default("PENDING"),
+  remarks: z.string().trim().max(500).nullable().optional().default(null),
+});
+
+export type ImportDriveStudentRowInput = z.infer<typeof importDriveStudentRowSchema>;
+
+export const importDriveStudentsSchema = z.object({
+  driveId: z.string().uuid(),
+  rows: z.array(importDriveStudentRowSchema).min(1, "No valid rows to import"),
+});
+
+export type ImportDriveStudentsInput = z.infer<typeof importDriveStudentsSchema>;
+
+export const removeDriveApplicantsSchema = z.object({
+  driveId: z.string().uuid(),
+  applicationIds: z.array(z.string().uuid()).min(1, "Select at least one applicant"),
+});
+
+export type RemoveDriveApplicantsInput = z.infer<typeof removeDriveApplicantsSchema>;

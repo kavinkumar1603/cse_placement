@@ -14,8 +14,10 @@ import {
   FileSpreadsheet,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
+  Upload,
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,14 +26,25 @@ import {
   addStudentsToDriveAction,
   deleteRoundAction,
   findEligibleStudentsForDriveAction,
+  removeStudentsFromDriveAction,
   reorderRoundsAction,
+  undoRoundResultsAction,
   updateRoundAction,
   updateRoundResultsAction,
 } from "@/app/(dashboard)/recruitment/actions";
+import type { RoundResultSnapshot } from "@/lib/validations/recruitment";
+import { ConfirmDialog } from "@/components/layout/confirm-dialog";
 import { StatusBadge } from "@/components/placement/status-badge";
 
 const DriveFormDialog = dynamic(
   () => import("@/components/recruitment/drive-form-dialog").then((m) => m.DriveFormDialog),
+  { ssr: false }
+);
+const ImportDriveStudentsDialog = dynamic(
+  () =>
+    import("@/components/recruitment/import-drive-students-dialog").then(
+      (m) => m.ImportDriveStudentsDialog
+    ),
   { ssr: false }
 );
 import { PaginationBar } from "@/components/tables/pagination-bar";
@@ -66,10 +79,10 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  PLACEMENT_STATUSES,
   ROUND_RESULTS,
   ROUND_RESULT_META,
   SECTIONS,
+  SELECTABLE_PLACEMENT_STATUSES,
   type DomainMatchMode,
   type PlacementStatus,
   type RoundResult,
@@ -100,9 +113,12 @@ export function DriveDetailView({
 }: DriveDetailViewProps) {
   const router = useRouter();
   const [editDriveOpen, setEditDriveOpen] = useState(false);
+  const [importExcelOpen, setImportExcelOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("applicants");
   const [applicantsPage, setApplicantsPage] = useState(1);
+  const [applicantsPageSize, setApplicantsPageSize] = useState(DRIVE_PAGE_SIZE);
   const [eligiblePage, setEligiblePage] = useState(1);
+  const [eligiblePageSize, setEligiblePageSize] = useState(DRIVE_PAGE_SIZE);
 
   // Tab 1: Applicants & Round Results
   const [selectedAppIds, setSelectedAppIds] = useState<string[]>([]);
@@ -110,9 +126,39 @@ export function DriveDetailView({
   const [targetResult, setTargetResult] = useState<RoundResult>("SHORTLISTED");
   const [resultRemarks, setResultRemarks] = useState("");
   const [advanceToNext, setAdvanceToNext] = useState(true);
+  const [eliminateUnselected, setEliminateUnselected] = useState(true);
+  const [undoState, setUndoState] = useState<{
+    snapshots: RoundResultSnapshot[];
+    previousRoundId: string;
+  } | null>(null);
   const [isUpdatingResults, startUpdateResults] = useTransition();
+  const [isUndoing, startUndo] = useTransition();
   const [journeyApp, setJourneyApp] = useState<DriveApplicationRow | null>(null);
-  const [showPending, setShowPending] = useState(false);
+  const [showPending, setShowPending] = useState(true);
+  const [removeTargetApps, setRemoveTargetApps] = useState<{
+    ids: string[];
+    label: string;
+  } | null>(null);
+  const [isRemovingApps, startRemoveApps] = useTransition();
+
+  const handleConfirmRemoveApps = () => {
+    if (!removeTargetApps || removeTargetApps.ids.length === 0) return;
+    const idsToRemove = removeTargetApps.ids;
+    startRemoveApps(async () => {
+      const res = await removeStudentsFromDriveAction({
+        driveId: drive.id,
+        applicationIds: idsToRemove,
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to remove student(s) from drive.");
+        return;
+      }
+      toast.success(`Removed ${res.data?.removedCount ?? idsToRemove.length} student(s) from drive.`);
+      setSelectedAppIds((prev) => prev.filter((id) => !idsToRemove.includes(id)));
+      setRemoveTargetApps(null);
+      router.refresh();
+    });
+  };
 
   // Tab 2: Eligible Students & Domain Matching
   const [filterDomainIds, setFilterDomainIds] = useState<string[]>(
@@ -129,7 +175,6 @@ export function DriveDetailView({
   const [filterSkills, setFilterSkills] = useState("");
   const [filterStatuses, setFilterStatuses] = useState<PlacementStatus[]>([
     "non_placed",
-    "interested",
   ]);
   const [batchStudents, setBatchStudents] = useState<StudentDomainRow[] | null>(
     initialMatchingStudents ?? null
@@ -172,7 +217,12 @@ export function DriveDetailView({
 
     return batchStudents.filter((st) => {
       if (filterSection !== "ALL" && st.section !== filterSection) return false;
-      if (statusSet.size > 0 && !statusSet.has(st.status)) return false;
+      if (statusSet.size > 0) {
+        const matchesStatus =
+          statusSet.has(st.status) ||
+          (statusSet.has("non_placed") && st.status === "interested");
+        if (!matchesStatus) return false;
+      }
       if (
         parsedCgpa !== null &&
         !Number.isNaN(parsedCgpa) &&
@@ -242,22 +292,22 @@ export function DriveDetailView({
   );
 
   const applicantsTotal = activeApplications.length;
-  const applicantsTotalPages = Math.max(1, Math.ceil(applicantsTotal / DRIVE_PAGE_SIZE));
+  const applicantsTotalPages = Math.max(1, Math.ceil(applicantsTotal / applicantsPageSize));
   const currentApplicantsPage = Math.min(applicantsPage, applicantsTotalPages);
-  const applicantsStartIdx = (currentApplicantsPage - 1) * DRIVE_PAGE_SIZE;
+  const applicantsStartIdx = (currentApplicantsPage - 1) * applicantsPageSize;
   const paginatedApplications = useMemo(
     () =>
-      activeApplications.slice(applicantsStartIdx, applicantsStartIdx + DRIVE_PAGE_SIZE),
-    [activeApplications, applicantsStartIdx]
+      activeApplications.slice(applicantsStartIdx, applicantsStartIdx + applicantsPageSize),
+    [activeApplications, applicantsStartIdx, applicantsPageSize]
   );
 
   const eligibleTotal = matchingStudents.length;
-  const eligibleTotalPages = Math.max(1, Math.ceil(eligibleTotal / DRIVE_PAGE_SIZE));
+  const eligibleTotalPages = Math.max(1, Math.ceil(eligibleTotal / eligiblePageSize));
   const currentEligiblePage = Math.min(eligiblePage, eligibleTotalPages);
-  const eligibleStartIdx = (currentEligiblePage - 1) * DRIVE_PAGE_SIZE;
+  const eligibleStartIdx = (currentEligiblePage - 1) * eligiblePageSize;
   const paginatedMatchingStudents = useMemo(
-    () => matchingStudents.slice(eligibleStartIdx, eligibleStartIdx + DRIVE_PAGE_SIZE),
-    [matchingStudents, eligibleStartIdx]
+    () => matchingStudents.slice(eligibleStartIdx, eligibleStartIdx + eligiblePageSize),
+    [matchingStudents, eligibleStartIdx, eligiblePageSize]
   );
 
   // Tab 3: Rounds Config
@@ -290,7 +340,28 @@ export function DriveDetailView({
     });
   };
 
-  const handleBulkOrSingleUpdate = (appIds: string[]) => {
+  const handleUndoLastUpdate = (
+    overrideState?: { snapshots: RoundResultSnapshot[]; previousRoundId: string }
+  ) => {
+    const target = overrideState ?? undoState;
+    if (!target || target.snapshots.length === 0) return;
+    startUndo(async () => {
+      const res = await undoRoundResultsAction({
+        driveId: drive.id,
+        snapshots: target.snapshots,
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to undo update.");
+        return;
+      }
+      toast.success(`Restored ${res.data?.restoredCount ?? target.snapshots.length} applicant(s).`);
+      setTargetRoundId(target.previousRoundId);
+      setUndoState(null);
+      router.refresh();
+    });
+  };
+
+  const handleBulkOrSingleUpdate = (appIds: string[], isBulk = false) => {
     if (appIds.length === 0) {
       toast.error("Select at least one applicant.");
       return;
@@ -299,25 +370,46 @@ export function DriveDetailView({
       toast.error("Select a recruitment round.");
       return;
     }
+    const prevRoundId = targetRoundId;
     startUpdateResults(async () => {
       const res = await updateRoundResultsAction({
         driveId: drive.id,
         applicationIds: appIds,
-        roundId: targetRoundId,
+        roundId: prevRoundId,
         result: targetResult,
         remarks: resultRemarks,
         advanceToNext,
+        eliminateUnselected: isBulk && eliminateUnselected,
       });
       if (!res.success) {
         toast.error(res.error ?? "Failed to update round results.");
         return;
       }
+      const snapshots = res.data?.undoSnapshots ?? [];
+      const nextUndo = snapshots.length > 0 ? { snapshots, previousRoundId: prevRoundId } : null;
+      if (nextUndo) {
+        setUndoState(nextUndo);
+      }
+      if (isBulk && res.data?.nextRoundId) {
+        setTargetRoundId(res.data.nextRoundId);
+      }
+      const elimText =
+        res.data?.eliminatedCount && res.data.eliminatedCount > 0
+          ? `, removed ${res.data.eliminatedCount} unselected`
+          : "";
+      const placedText = res.data?.finallySelected
+        ? ` (${res.data.finallySelected} marked PLACED)`
+        : "";
       toast.success(
-        `Updated ${res.data?.updated ?? 0} applicant(s)${
-          res.data?.finallySelected
-            ? ` (${res.data.finallySelected} marked PLACED)`
-            : ""
-        }.`
+        `Updated ${res.data?.updated ?? 0} applicant(s)${elimText}${placedText}.`,
+        nextUndo
+          ? {
+              action: {
+                label: "Undo",
+                onClick: () => handleUndoLastUpdate(nextUndo),
+              },
+            }
+          : undefined
       );
       setSelectedAppIds([]);
       setResultRemarks("");
@@ -566,10 +658,21 @@ export function DriveDetailView({
             </div>
           </div>
 
-          <Button variant="outline" size="sm" onClick={() => setEditDriveOpen(true)}>
-            <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Edit Drive
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setImportExcelOpen(true)}
+              className="rounded-xl border-[#7367f0]/40 text-[#7367f0] hover:bg-[#7367f0]/10"
+            >
+              <Upload className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              Import Excel
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setEditDriveOpen(true)} className="rounded-xl">
+              <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              Edit Drive
+            </Button>
+          </div>
         </CardHeader>
 
         <CardContent>
@@ -625,6 +728,19 @@ export function DriveDetailView({
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {undoState && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUndoing}
+                    onClick={() => handleUndoLastUpdate()}
+                    className="rounded-xl border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                  >
+                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                    {isUndoing ? "Undoing..." : `Undo Last (${undoState.snapshots.length})`}
+                  </Button>
+                )}
                 {pendingCount > 0 && (
                   <Button
                     type="button"
@@ -703,23 +819,53 @@ export function DriveDetailView({
                   />
                 </div>
 
-                <div className="flex flex-col justify-end gap-2">
+                <div className="flex flex-col justify-end gap-1.5">
                   <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <Checkbox
                       checked={advanceToNext}
                       onCheckedChange={(c) => setAdvanceToNext(c === true)}
                     />
-                    <span>Advance CLEARED to next round</span>
+                    <span>Advance SHORTLISTED / CLEARED to next round</span>
                   </label>
-                  <Button
-                    size="sm"
-                    disabled={isUpdatingResults || selectedAppIds.length === 0}
-                    onClick={() => handleBulkOrSingleUpdate(selectedAppIds)}
-                    className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
-                  >
-                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                    Update Selected ({selectedAppIds.length})
-                  </Button>
+                  {(targetResult === "SHORTLISTED" || targetResult === "CLEARED") && (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                      <Checkbox
+                        checked={eliminateUnselected}
+                        onCheckedChange={(c) => setEliminateUnselected(c === true)}
+                      />
+                      <span>Remove not-selected from list</span>
+                    </label>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={isUpdatingResults || selectedAppIds.length === 0}
+                      onClick={() => handleBulkOrSingleUpdate(selectedAppIds, true)}
+                      className="flex-1 rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+                    >
+                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                      Update Selected ({selectedAppIds.length})
+                    </Button>
+                    {selectedAppIds.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isRemovingApps}
+                        onClick={() =>
+                          setRemoveTargetApps({
+                            ids: selectedAppIds,
+                            label: `${selectedAppIds.length} selected student(s)`,
+                          })
+                        }
+                        className="rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        title="Remove selected students from this drive"
+                      >
+                        <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                        Remove ({selectedAppIds.length})
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -756,7 +902,7 @@ export function DriveDetailView({
                       <TableRow>
                         <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
                           {drive.applications.length === 0
-                            ? 'No students added to this drive yet. Use the "Add Eligible Students" tab.'
+                            ? 'No students added to this drive yet. Use "Import Excel" or the "Add Eligible Students" tab.'
                             : "No active applicants remaining in this drive. View eliminated records in the Company Round Sheet."}
                         </TableCell>
                       </TableRow>
@@ -819,6 +965,22 @@ export function DriveDetailView({
                                   <Eye className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                                   Journey
                                 </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isRemovingApps}
+                                  onClick={() =>
+                                    setRemoveTargetApps({
+                                      ids: [app.id],
+                                      label: app.studentName,
+                                    })
+                                  }
+                                  className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                  title="Remove student from this drive"
+                                >
+                                  <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                  Remove
+                                </Button>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -827,14 +989,18 @@ export function DriveDetailView({
                     )}
                   </TableBody>
                 </Table>
-                {applicantsTotal > DRIVE_PAGE_SIZE && (
+                {applicantsTotal > 0 && (
                   <PaginationBar
                     currentPage={currentApplicantsPage}
                     totalPages={applicantsTotalPages}
                     totalItems={applicantsTotal}
                     startIndex={applicantsStartIdx}
-                    pageSize={DRIVE_PAGE_SIZE}
+                    pageSize={applicantsPageSize}
                     onPageChange={setApplicantsPage}
+                    onPageSizeChange={(nextSize) => {
+                      setApplicantsPageSize(nextSize);
+                      setApplicantsPage(1);
+                    }}
                   />
                 )}
               </div>
@@ -976,7 +1142,7 @@ export function DriveDetailView({
                   <span className="text-xs font-semibold text-muted-foreground">
                     Overall Status:
                   </span>
-                  {PLACEMENT_STATUSES.map((st) => (
+                  {SELECTABLE_PLACEMENT_STATUSES.map((st) => (
                     <label key={st} className="flex cursor-pointer items-center gap-1.5 text-xs">
                       <Checkbox
                         checked={filterStatuses.includes(st)}
@@ -1113,14 +1279,18 @@ export function DriveDetailView({
                     )}
                   </TableBody>
                 </Table>
-                {eligibleTotal > DRIVE_PAGE_SIZE && (
+                {eligibleTotal > 0 && (
                   <PaginationBar
                     currentPage={currentEligiblePage}
                     totalPages={eligibleTotalPages}
                     totalItems={eligibleTotal}
                     startIndex={eligibleStartIdx}
-                    pageSize={DRIVE_PAGE_SIZE}
+                    pageSize={eligiblePageSize}
                     onPageChange={setEligiblePage}
+                    onPageSizeChange={(nextSize) => {
+                      setEligiblePageSize(nextSize);
+                      setEligiblePage(1);
+                    }}
                   />
                 )}
               </div>
@@ -1487,6 +1657,30 @@ export function DriveDetailView({
         </DialogContent>
       </Dialog>
       )}
+
+      {importExcelOpen && (
+        <ImportDriveStudentsDialog
+          open={importExcelOpen}
+          onOpenChange={setImportExcelOpen}
+          driveId={drive.id}
+          companyName={drive.companyName}
+          driveTitle={drive.title}
+          onImported={() => router.refresh()}
+        />
+      )}
+
+      <ConfirmDialog
+        open={Boolean(removeTargetApps)}
+        onOpenChange={(open) => {
+          if (!open) setRemoveTargetApps(null);
+        }}
+        title="Remove Student from Drive"
+        description={`Are you sure you want to remove ${removeTargetApps?.label ?? "this student"} from ${drive.companyName} (${drive.title})? Their round history for this drive will also be removed.`}
+        confirmLabel="Remove"
+        variant="destructive"
+        isLoading={isRemovingApps}
+        onConfirm={handleConfirmRemoveApps}
+      />
     </div>
   );
 }
