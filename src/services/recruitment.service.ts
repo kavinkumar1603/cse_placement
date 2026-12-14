@@ -1257,3 +1257,165 @@ export async function getRecruitmentDashboardOverview(
   }
   return fetchRecruitmentDashboardOverviewWithClient(await createClient(), batchId);
 }
+
+export interface CompanyRoundSheetRow {
+  applicationId: string;
+  driveId: string;
+  driveTitle: string;
+  companyId: string;
+  companyName: string;
+  jobRole: string;
+  studentId: string;
+  registerNo: string;
+  rollNo: string | null;
+  studentName: string;
+  section: Section;
+  cgpa: number | null;
+  overallStatus: PlacementStatus;
+  currentRoundName: string | null;
+  currentRoundOrder: number | null;
+  currentResult: RoundResult;
+  eliminatedRoundName: string | null;
+  eliminatedRoundOrder: number | null;
+  eliminatedAt: string | null;
+  selectedAt: string | null;
+  remarks: string | null;
+  updatedAt: string;
+}
+
+export interface CompanyRoundSheetFilters {
+  company?: string;
+  result?: RoundResult | "ALL";
+  section?: Section | "ALL";
+  search?: string;
+}
+
+export async function listCompanyRoundSheet(
+  batchId: string,
+  filters: CompanyRoundSheetFilters = {}
+): Promise<CompanyRoundSheetRow[]> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("drive_applications")
+    .select(
+      `
+      id,
+      drive_id,
+      student_id,
+      current_result,
+      eliminated_at,
+      selected_at,
+      remarks,
+      updated_at,
+      recruitment_drives!inner (
+        id,
+        batch_id,
+        title,
+        job_role,
+        company_id,
+        companies ( name )
+      ),
+      students!inner (
+        id,
+        register_no,
+        roll_no,
+        name,
+        section,
+        student_academics ( cgpa ),
+        student_status ( status )
+      ),
+      current_round:recruitment_rounds!drive_applications_current_round_id_fkey ( name, round_order ),
+      eliminated_round:recruitment_rounds!drive_applications_eliminated_round_id_fkey ( name, round_order )
+    `
+    )
+    .eq("recruitment_drives.batch_id", batchId)
+    .order("updated_at", { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  let rows: CompanyRoundSheetRow[] = data.map((row) => {
+    const drive = Array.isArray(row.recruitment_drives)
+      ? row.recruitment_drives[0]
+      : row.recruitment_drives;
+    const company = drive?.companies
+      ? Array.isArray(drive.companies)
+        ? drive.companies[0]
+        : drive.companies
+      : null;
+    const student = Array.isArray(row.students) ? row.students[0] : row.students;
+    const acad = student?.student_academics
+      ? Array.isArray(student.student_academics)
+        ? student.student_academics[0]
+        : student.student_academics
+      : null;
+    const statusObj = student?.student_status
+      ? Array.isArray(student.student_status)
+        ? student.student_status[0]
+        : student.student_status
+      : null;
+    const curRound = Array.isArray(row.current_round)
+      ? row.current_round[0]
+      : row.current_round;
+    const elimRound = Array.isArray(row.eliminated_round)
+      ? row.eliminated_round[0]
+      : row.eliminated_round;
+
+    return {
+      applicationId: row.id,
+      driveId: row.drive_id,
+      driveTitle: drive?.title ?? "Drive",
+      companyId: drive?.company_id ?? "",
+      companyName: company?.name ?? "Unknown Company",
+      jobRole: drive?.job_role ?? "—",
+      studentId: row.student_id,
+      registerNo: student?.register_no ?? "",
+      rollNo: student?.roll_no ?? null,
+      studentName: student?.name ?? "Unknown Student",
+      section: (student?.section ?? "A") as Section,
+      cgpa: acad?.cgpa ?? null,
+      overallStatus: (statusObj?.status ?? "non_placed") as PlacementStatus,
+      currentRoundName: curRound?.name ?? null,
+      currentRoundOrder: curRound?.round_order ?? null,
+      currentResult: row.current_result as RoundResult,
+      eliminatedRoundName: elimRound?.name ?? null,
+      eliminatedRoundOrder: elimRound?.round_order ?? null,
+      eliminatedAt: row.eliminated_at,
+      selectedAt: row.selected_at,
+      remarks: row.remarks,
+      updatedAt: row.updated_at,
+    };
+  });
+
+  if (filters.company && filters.company !== "ALL") {
+    const target = filters.company.trim().toLowerCase();
+    rows = rows.filter((r) => r.companyName.toLowerCase() === target);
+  }
+
+  if (filters.result && filters.result !== "ALL") {
+    rows = rows.filter((r) => r.currentResult === filters.result);
+  }
+
+  if (filters.section && filters.section !== "ALL") {
+    rows = rows.filter((r) => r.section === filters.section);
+  }
+
+  if (filters.search?.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    rows = rows.filter(
+      (r) =>
+        r.studentName.toLowerCase().includes(q) ||
+        r.registerNo.toLowerCase().includes(q) ||
+        (r.rollNo ?? "").toLowerCase().includes(q) ||
+        r.companyName.toLowerCase().includes(q) ||
+        r.jobRole.toLowerCase().includes(q) ||
+        (r.eliminatedRoundName ?? "").toLowerCase().includes(q) ||
+        (r.currentRoundName ?? "").toLowerCase().includes(q) ||
+        (r.remarks ?? "").toLowerCase().includes(q)
+    );
+  }
+
+  return rows;
+}

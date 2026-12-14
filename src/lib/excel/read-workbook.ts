@@ -75,6 +75,25 @@ export function readExcelWorkbook(
     });
 
     const headerZeroIdx = config.headerRow - 1;
+    const merges = worksheet["!merges"] ?? [];
+    for (const merge of merges) {
+      if (merge.e.r < headerZeroIdx) continue;
+      const topLeftValue = matrix[merge.s.r]?.[merge.s.c];
+      if (topLeftValue === null || topLeftValue === undefined || String(topLeftValue).trim() === "") {
+        continue;
+      }
+      for (let r = Math.max(merge.s.r, headerZeroIdx); r <= merge.e.r; r++) {
+        const row = matrix[r];
+        if (!row) continue;
+        for (let c = merge.s.c; c <= merge.e.c; c++) {
+          const existing = row[c];
+          if (existing === null || existing === undefined || String(existing).trim() === "") {
+            row[c] = topLeftValue;
+          }
+        }
+      }
+    }
+
     if (matrix.length <= headerZeroIdx) {
       sheets.push({
         originalName: sheetName,

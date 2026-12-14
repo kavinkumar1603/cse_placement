@@ -64,6 +64,7 @@ export async function updateCompanyAction(
     await updateCompany(companyId, parsed.data, staff.userId);
     revalidatePlacementCaches([CACHE_TAGS.statistics, CACHE_TAGS.dashboard]);
     revalidatePath("/statistics");
+    revalidatePath("/dashboard");
     revalidatePath("/placed");
     return { success: true };
   } catch (err) {

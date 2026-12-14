@@ -1,22 +1,32 @@
 import { Suspense } from "react";
-import { AlertTriangle, Building2, CheckCircle2, Clock, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  Award,
+  Building2,
+  CheckCircle2,
+  Clock,
+  TrendingUp,
+  UserX,
+  Users,
+} from "lucide-react";
 import { ExportStatusButton } from "@/components/dashboard/export-status-button";
 import { PlacementChartsLazy } from "@/components/dashboard/placement-charts-lazy";
-import { RecruitmentOverviewPanel } from "@/components/dashboard/recruitment-overview-panel";
 import { SectionSummaryTable } from "@/components/dashboard/section-summary-table";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatisticsView } from "@/components/placement/statistics-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEFAULT_BATCH_YEAR, SECTIONS } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
+import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
 import {
   getDashboardSummary,
   type PlacementOverviewData,
   type PlacementPercentageData,
   type SectionSummaryResult,
 } from "@/services/dashboard.service";
-import { getRecruitmentDashboardOverview } from "@/services/recruitment.service";
 
 const EMPTY_OVERVIEW: PlacementOverviewData = {
   totalStudents: 0,
@@ -72,6 +82,19 @@ function DashboardCoreSkeleton() {
   );
 }
 
+const EMPTY_STATISTICS: CompanyStatisticsResult = {
+  companies: [],
+  overview: {
+    totalOffers: 0,
+    uniqueStudentsPlaced: 0,
+    companiesVisited: 0,
+    highestPackageLpa: null,
+    lowestPackageLpa: null,
+    averagePackageLpa: null,
+    multiOfferStudents: 0,
+  },
+};
+
 async function DashboardCoreSection({
   batchId,
   batchYear,
@@ -79,13 +102,19 @@ async function DashboardCoreSection({
   batchId: string | null;
   batchYear: number;
 }) {
-  const { summary, overview, percentageData } = batchId
-    ? await getDashboardSummary(batchId)
-    : {
-        summary: EMPTY_SUMMARY,
-        overview: EMPTY_OVERVIEW,
-        percentageData: EMPTY_PERCENTAGE,
-      };
+  const [{ summary, overview, percentageData }, statsResult] = batchId
+    ? await Promise.all([
+        getDashboardSummary(batchId),
+        listCompanyStatistics(batchId),
+      ])
+    : [
+        {
+          summary: EMPTY_SUMMARY,
+          overview: EMPTY_OVERVIEW,
+          percentageData: EMPTY_PERCENTAGE,
+        },
+        EMPTY_STATISTICS,
+      ];
 
   return (
     <>
@@ -103,6 +132,7 @@ async function DashboardCoreSection({
         </div>
       )}
 
+      {/* 1. All Count / KPI Cards in a single division (Row 1: Student Tally, Row 2: Company & Package Metrics) */}
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
@@ -110,32 +140,81 @@ async function DashboardCoreSection({
             value={overview.totalStudents}
             subtitle={`Batch ${batchYear} (A–D)`}
             icon={Users}
-            tone="green"
-          />
-          <StatCard
-            title="Placed Students"
-            value={overview.placedCount}
-            subtitle={`${percentageData.percentage}% placement rate`}
-            icon={CheckCircle2}
             tone="blue"
+            href="/master-data"
           />
           <StatCard
-            title="Active / Non-Placed"
+            title="Placed"
+            value={overview.placedCount}
+            subtitle={`${percentageData.percentage}% • ${overview.totalOffers} total offers`}
+            icon={CheckCircle2}
+            tone="green"
+            href="/placed"
+          />
+          <StatCard
+            title="Non Placed"
             value={overview.nonPlacedCount + overview.interestedCount}
             subtitle={`${overview.interestedCount} interested`}
             icon={Clock}
             tone="violet"
+            href="/non-placed"
           />
           <StatCard
-            title="Companies"
-            value={overview.totalCompanies}
-            subtitle={`${overview.totalOffers} total offers`}
-            icon={Building2}
+            title="Not Interested"
+            value={overview.notInterestedCount}
+            subtitle="Higher studies / other paths"
+            icon={UserX}
             tone="orange"
+            href="/not-interested"
+          />
+          <StatCard
+            title="Companies Visited"
+            value={statsResult.overview.companiesVisited}
+            subtitle={`${statsResult.overview.multiOfferStudents} multi-offer students`}
+            icon={Building2}
+            tone="violet"
+            href="/recruitment"
+          />
+          <StatCard
+            title="Highest Package"
+            value={
+              statsResult.overview.highestPackageLpa !== null
+                ? `${statsResult.overview.highestPackageLpa.toFixed(2)} LPA`
+                : "—"
+            }
+            subtitle="Top CTC offered"
+            icon={Award}
+            tone="green"
+            href="/placed"
+          />
+          <StatCard
+            title="Least Package"
+            value={
+              statsResult.overview.lowestPackageLpa !== null
+                ? `${statsResult.overview.lowestPackageLpa.toFixed(2)} LPA`
+                : "—"
+            }
+            subtitle="Minimum CTC offered"
+            icon={ArrowDownRight}
+            tone="orange"
+            href="/placed"
+          />
+          <StatCard
+            title="Average Package"
+            value={
+              statsResult.overview.averagePackageLpa !== null
+                ? `${statsResult.overview.averagePackageLpa.toFixed(2)} LPA`
+                : "—"
+            }
+            subtitle="Across all offers"
+            icon={TrendingUp}
+            tone="blue"
+            href="/placed"
           />
         </div>
       </div>
 
+      {/* 2. Graphs */}
       <PlacementChartsLazy
         sectionRows={summary.rows}
         overview={overview}
@@ -143,28 +222,18 @@ async function DashboardCoreSection({
         batchYear={batchYear}
       />
 
+      {/* 3. Remaining Tables & Company Summary */}
       <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
+
+      <StatisticsView
+        companies={statsResult.companies}
+        overview={statsResult.overview}
+        batchYear={batchYear}
+        embedded
+        showOverviewCards={false}
+      />
     </>
   );
-}
-
-async function RecruitmentOverviewSection({ batchId }: { batchId: string | null }) {
-  const { stats, drives, domains } = batchId
-    ? await getRecruitmentDashboardOverview(batchId)
-    : {
-        stats: {
-          activeDrivesCount: 0,
-          totalApplications: 0,
-          uniqueStudentsInRecruitment: 0,
-          totalEliminations: 0,
-          roundWiseSelections: [],
-          companyWiseFinalSelections: [],
-        },
-        drives: [],
-        domains: [],
-      };
-
-  return <RecruitmentOverviewPanel stats={stats} drives={drives} domains={domains} />;
 }
 
 export default async function DashboardPage() {
@@ -182,10 +251,6 @@ export default async function DashboardPage() {
 
       <Suspense fallback={<DashboardCoreSkeleton />}>
         <DashboardCoreSection batchId={batchId} batchYear={batchYear} />
-      </Suspense>
-
-      <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
-        <RecruitmentOverviewSection batchId={batchId} />
       </Suspense>
     </div>
   );

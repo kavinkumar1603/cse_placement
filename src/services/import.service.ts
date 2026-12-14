@@ -351,7 +351,7 @@ export async function confirmImport(
     return conflictStrategy === "keep_existing";
   };
 
-  // Load existing student statuses only for incoming register numbers
+  // Load existing student statuses and roll_no -> register_no ownership in this batch
   const incomingRegNos = Array.from(
     new Set([
       ...parsedData.nonPlacedRows.map((r) => r.register_no),
@@ -361,21 +361,47 @@ export async function confirmImport(
   );
 
   const existingStatusMap = new Map<string, PlacementStatus>();
+  const rollOwnerMap = new Map<string, string>();
   if (incomingRegNos.length > 0) {
-    const baseQuery = supabase
+    const { data: existingStudents } = await supabase
       .from("students")
-      .select("register_no, student_status(status)")
+      .select("register_no, roll_no, student_status(status)")
       .eq("batch_id", batchId);
-    const { data: existingStudents } =
-      incomingRegNos.length <= 200
-        ? await baseQuery.in("register_no", incomingRegNos)
-        : await baseQuery;
 
     for (const s of existingStudents ?? []) {
       const st = Array.isArray(s.student_status) ? s.student_status[0] : s.student_status;
       if (st?.status) existingStatusMap.set(s.register_no, st.status);
+      if (s.roll_no) {
+        rollOwnerMap.set(s.roll_no.trim().toUpperCase(), s.register_no);
+      }
     }
   }
+
+  const runtimeErrors = [...errors];
+
+  const sanitizeRollConflicts = <T extends { register_no: string; roll_no: string | null; rowNumber: number }>(
+    rows: T[],
+    sheetName: string,
+    sheetType: ImportableSheetType
+  ): T[] =>
+    rows.map((row) => {
+      if (!row.roll_no) return row;
+      const rollKey = row.roll_no.trim().toUpperCase();
+      const owner = rollOwnerMap.get(rollKey);
+      if (owner && owner !== row.register_no) {
+        runtimeErrors.push({
+          sheetName,
+          sheetType,
+          rowNumber: row.rowNumber,
+          identifier: row.register_no,
+          errorMessage: `Duplicate Roll No "${row.roll_no}" is already assigned to register no ${owner}; cleared Roll No on this row to avoid conflict.`,
+          rawData: { register_no: row.register_no, roll_no: row.roll_no },
+        });
+        return { ...row, roll_no: null };
+      }
+      rollOwnerMap.set(rollKey, row.register_no);
+      return row;
+    });
 
   const resolveStudentRows = (rows: ParsedStudentImportRow[]) =>
     rows.map((r) => {
@@ -386,15 +412,27 @@ export async function confirmImport(
       return r;
     });
 
-  const nonPlacedToSave = resolveStudentRows(parsedData.nonPlacedRows);
-  const notInterestedToSave = resolveStudentRows(parsedData.notInterestedRows);
-  const placedToSave = parsedData.placedRows.filter((r) => {
-    const existing = existingStatusMap.get(r.register_no);
-    if (existing && existing !== "placed" && shouldKeepExisting(r.register_no)) {
-      return false;
-    }
-    return true;
-  });
+  const nonPlacedToSave = sanitizeRollConflicts(
+    resolveStudentRows(parsedData.nonPlacedRows),
+    "NON_PLACED",
+    "NON_PLACED"
+  );
+  const notInterestedToSave = sanitizeRollConflicts(
+    resolveStudentRows(parsedData.notInterestedRows),
+    "NOT_INTERESTED",
+    "NOT_INTERESTED"
+  );
+  const placedToSave = sanitizeRollConflicts(
+    parsedData.placedRows.filter((r) => {
+      const existing = existingStatusMap.get(r.register_no);
+      if (existing && existing !== "placed" && shouldKeepExisting(r.register_no)) {
+        return false;
+      }
+      return true;
+    }),
+    "PLACED",
+    "PLACED"
+  );
   const cgpaToSave = parsedData.cgpaRows;
 
   const sheetsProcessed: string[] = [];
@@ -407,7 +445,9 @@ export async function confirmImport(
       p_rows: nonPlacedToSave as unknown as Json,
       p_actor_id: actorId,
     });
-    if (error) throw new Error("Failed while importing NON_PLACED rows.");
+    if (error) {
+      throw new Error(`Failed while importing NON_PLACED rows: ${error.message}`);
+    }
     const res = data as { upserted?: number } | null;
     successRows += res?.upserted ?? nonPlacedToSave.length;
   }
@@ -419,7 +459,9 @@ export async function confirmImport(
       p_rows: notInterestedToSave as unknown as Json,
       p_actor_id: actorId,
     });
-    if (error) throw new Error("Failed while importing NOT_INTERESTED rows.");
+    if (error) {
+      throw new Error(`Failed while importing NOT_INTERESTED rows: ${error.message}`);
+    }
     const res = data as { upserted?: number } | null;
     successRows += res?.upserted ?? notInterestedToSave.length;
   }
@@ -431,7 +473,9 @@ export async function confirmImport(
       p_rows: placedToSave as unknown as Json,
       p_actor_id: actorId,
     });
-    if (error) throw new Error("Failed while importing PLACED rows.");
+    if (error) {
+      throw new Error(`Failed while importing PLACED rows: ${error.message}`);
+    }
     const res = data as { upserted?: number } | null;
     successRows += res?.upserted ?? placedToSave.length;
   }
@@ -444,12 +488,14 @@ export async function confirmImport(
       p_rows: cgpaToSave as unknown as Json,
       p_actor_id: actorId,
     });
-    if (error) throw new Error("Failed while importing CGPA rows.");
+    if (error) {
+      throw new Error(`Failed while importing CGPA rows: ${error.message}`);
+    }
     const res = data as { updated?: number } | null;
     successRows += res?.updated ?? 0;
   }
 
-  const errorRows = errors.length;
+  const errorRows = runtimeErrors.length;
   const totalRows = successRows + errorRows;
   const status: "completed" | "partial" | "failed" =
     successRows === 0 && errorRows > 0
@@ -492,10 +538,10 @@ export async function confirmImport(
     }),
   ];
 
-  if (errors.length > 0) {
+  if (runtimeErrors.length > 0) {
     sideWrites.push(
       supabase.from("import_errors").insert(
-        errors.map((err) => ({
+        runtimeErrors.map((err) => ({
           import_batch_id: batchRow.id,
           sheet_name: err.sheetName,
           row_number: err.rowNumber,

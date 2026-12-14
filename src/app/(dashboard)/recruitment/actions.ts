@@ -74,6 +74,7 @@ export async function createDriveAction(
   }
   revalidatePlacementCaches([CACHE_TAGS.recruitment]);
   revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
   revalidatePath("/dashboard");
   return { success: true, data: { driveId: result.driveId } };
 }
@@ -158,6 +159,7 @@ export async function addStudentsToDriveAction(
   revalidatePath(`/recruitment/${input.driveId}`);
   revalidatePlacementCaches([CACHE_TAGS.recruitment]);
   revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
   revalidatePath("/dashboard");
   return {
     success: true,
@@ -184,6 +186,7 @@ export async function updateRoundResultsAction(
     CACHE_TAGS.domains,
   ]);
   revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
   revalidatePath("/dashboard");
   revalidatePath("/placed");
   revalidatePath("/non-placed");

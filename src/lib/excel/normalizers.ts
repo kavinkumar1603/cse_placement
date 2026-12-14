@@ -25,6 +25,11 @@ export function normalizeMobile(value: unknown): { value: string | null; valid: 
   const raw = normalizeText(value);
   if (!raw) return { value: null, valid: true };
 
+  // Reject values with letters (e.g. an email pasted into a mobile column)
+  if (/[a-zA-Z]/.test(raw)) {
+    return { value: null, valid: false };
+  }
+
   let digits = raw.replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("91")) {
     digits = digits.slice(2);
@@ -34,6 +39,11 @@ export function normalizeMobile(value: unknown): { value: string | null; valid: 
 
   if (/^[0-9]{10}$/.test(digits)) {
     return { value: digits, valid: true };
+  }
+
+  // International phone numbers (e.g. (+977)9863467391)
+  if ((raw.startsWith("+") || raw.startsWith("(+")) && /^[0-9]{10,15}$/.test(digits)) {
+    return { value: `+${digits}`, valid: true };
   }
 
   return { value: null, valid: false };
@@ -68,8 +78,8 @@ export function normalizeDate(value: unknown): { value: string | null; valid: bo
   const text = normalizeText(value);
   if (!text) return { value: null, valid: true };
 
-  // dd/mm/yyyy or dd-mm-yyyy
-  const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  // dd/mm/yyyy, dd-mm-yyyy, or dd.mm.yyyy
+  const dmy = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
   if (dmy) {
     const day = Number.parseInt(dmy[1], 10);
     const month = Number.parseInt(dmy[2], 10);
@@ -106,11 +116,12 @@ export function normalizePercentage(
   options: { isFraction?: boolean } = {}
 ): { value: number | null; valid: boolean } {
   const text = normalizeText(value);
-  if (!text || text === "-" || text.toLowerCase() === "na" || text.toLowerCase() === "n/a") {
+  const lower = text.toLowerCase();
+  if (!text || text === "-" || lower === "na" || lower === "n/a" || lower === "pass") {
     return { value: null, valid: true };
   }
 
-  const cleaned = text.replace(/%/g, "").trim();
+  const cleaned = text.replace(/[%℅]/g, "").trim();
   const num = Number(cleaned);
   if (Number.isNaN(num)) {
     return { value: null, valid: false };

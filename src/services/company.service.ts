@@ -21,6 +21,7 @@ export interface StatisticsOverview {
   uniqueStudentsPlaced: number;
   companiesVisited: number;
   highestPackageLpa: number | null;
+  lowestPackageLpa: number | null;
   averagePackageLpa: number | null;
   multiOfferStudents: number;
 }
@@ -76,6 +77,27 @@ async function fetchCompanyStatisticsWithClient(
       overview?: StatisticsOverview;
     };
     if (Array.isArray(payload.companies) && payload.overview) {
+      let lowestPackageLpa =
+        payload.overview.lowestPackageLpa !== null &&
+        payload.overview.lowestPackageLpa !== undefined
+          ? Number(payload.overview.lowestPackageLpa)
+          : null;
+
+      if (payload.overview.lowestPackageLpa === undefined && Number(payload.overview.totalOffers ?? 0) > 0) {
+        const { data: pkgRows } = await supabase
+          .from("placement_offers")
+          .select("package_amount, package_unit")
+          .eq("batch_id", batchId)
+          .not("package_amount", "is", null);
+
+        const lpas = (pkgRows ?? [])
+          .map((r) => toLpa(r.package_amount, r.package_unit))
+          .filter((v): v is number => v !== null);
+        if (lpas.length > 0) {
+          lowestPackageLpa = Math.min(...lpas);
+        }
+      }
+
       return {
         companies: payload.companies.map((c) => ({
           companyId: c.companyId,
@@ -100,6 +122,7 @@ async function fetchCompanyStatisticsWithClient(
             payload.overview.highestPackageLpa !== undefined
               ? Number(payload.overview.highestPackageLpa)
               : null,
+          lowestPackageLpa,
           averagePackageLpa:
             payload.overview.averagePackageLpa !== null &&
             payload.overview.averagePackageLpa !== undefined
@@ -182,6 +205,7 @@ async function fetchCompanyStatisticsWithClient(
   }
 
   const highestPackageLpa = allPackages.length > 0 ? Math.max(...allPackages) : null;
+  const lowestPackageLpa = allPackages.length > 0 ? Math.min(...allPackages) : null;
   const averagePackageLpa =
     allPackages.length > 0
       ? Number(
@@ -196,6 +220,7 @@ async function fetchCompanyStatisticsWithClient(
       uniqueStudentsPlaced,
       companiesVisited: companies.length,
       highestPackageLpa,
+      lowestPackageLpa,
       averagePackageLpa,
       multiOfferStudents,
     },
@@ -204,7 +229,7 @@ async function fetchCompanyStatisticsWithClient(
 
 const getCachedCompanyStatistics = unstable_cache(
   async (batchId: string) => fetchCompanyStatisticsWithClient(createAdminClient(), batchId),
-  ["company-statistics-v1"],
+  ["company-statistics-v2"],
   { revalidate: 60, tags: [CACHE_TAGS.statistics] }
 );
 

@@ -35,13 +35,78 @@ interface StatisticsViewProps {
   companies: CompanyStatisticRow[];
   overview: StatisticsOverview;
   batchYear: number;
+  embedded?: boolean;
+  showOverviewCards?: boolean;
 }
 
 function formatLpa(value: number | null): string {
   return value !== null ? `${value.toFixed(2)} LPA` : "—";
 }
 
-export function StatisticsView({ companies, overview, batchYear }: StatisticsViewProps) {
+export function StatisticsOverviewCards({
+  overview,
+  batchYear,
+}: {
+  overview: StatisticsOverview;
+  batchYear: number;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard
+          title="Total Offers"
+          value={overview.totalOffers}
+          subtitle={`Batch ${batchYear}`}
+          icon={BriefcaseBusiness}
+          tone="blue"
+        />
+        <StatCard
+          title="Unique Students Placed"
+          value={overview.uniqueStudentsPlaced}
+          subtitle="Distinct placed"
+          icon={UserCheck}
+          tone="green"
+        />
+        <StatCard
+          title="Companies Visited"
+          value={overview.companiesVisited}
+          subtitle="Recruiting partners"
+          icon={Building2}
+          tone="violet"
+        />
+        <StatCard
+          title="Highest Package"
+          value={formatLpa(overview.highestPackageLpa)}
+          subtitle="Top CTC offered"
+          icon={Award}
+          tone="orange"
+        />
+        <StatCard
+          title="Average Package"
+          value={formatLpa(overview.averagePackageLpa)}
+          subtitle="Across all offers"
+          icon={TrendingUp}
+          tone="green"
+        />
+        <StatCard
+          title="Multiple Offers"
+          value={overview.multiOfferStudents}
+          subtitle="Students with 2+ offers"
+          icon={Users}
+          tone="blue"
+        />
+      </div>
+    </div>
+  );
+}
+
+export function StatisticsView({
+  companies,
+  overview,
+  batchYear,
+  embedded = false,
+  showOverviewCards = true,
+}: StatisticsViewProps) {
   const [selectedCompany, setSelectedCompany] = useState<CompanyStatisticRow | null>(null);
   const [editingCompany, setEditingCompany] = useState<{ id: string; name: string } | null>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -97,17 +162,6 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
       align: "right",
     },
     {
-      id: "uniqueStudents",
-      header: "Unique Students",
-      cell: (row) => (
-        <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-          {row.uniqueStudents}
-        </span>
-      ),
-      sortValue: (row) => row.uniqueStudents,
-      align: "right",
-    },
-    {
       id: "highestPackage",
       header: "Highest Package",
       cell: (row) => (
@@ -116,17 +170,6 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
         </span>
       ),
       sortValue: (row) => row.highestPackageLpa ?? -1,
-      align: "right",
-    },
-    {
-      id: "averagePackage",
-      header: "Average Package",
-      cell: (row) => (
-        <span className="text-muted-foreground tabular-nums">
-          {formatLpa(row.averagePackageLpa)}
-        </span>
-      ),
-      sortValue: (row) => row.averagePackageLpa ?? -1,
       align: "right",
     },
     {
@@ -162,11 +205,17 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="STATISTICS — Company Offers"
-        description={`Company-wise offer summary and package metrics for Batch ${batchYear}.`}
-        actions={
-          <>
+      {embedded ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">
+              STATISTICS — Company Offers
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Company-wise offer summary and package metrics for Batch {batchYear}.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <ImportButton sheet="PLACED" label="Import Offers" />
             <ExportButton sheet="statistics" label="Export STATISTICS sheet" />
             <Button
@@ -177,56 +226,32 @@ export function StatisticsView({ companies, overview, batchYear }: StatisticsVie
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Add Company
             </Button>
-          </>
-        }
-      />
-
-      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            title="Total Offers"
-            value={overview.totalOffers}
-            subtitle={`Batch ${batchYear}`}
-            icon={BriefcaseBusiness}
-            tone="blue"
-          />
-          <StatCard
-            title="Unique Students Placed"
-            value={overview.uniqueStudentsPlaced}
-            subtitle="Distinct placed"
-            icon={UserCheck}
-            tone="green"
-          />
-          <StatCard
-            title="Companies Visited"
-            value={overview.companiesVisited}
-            subtitle="Recruiting partners"
-            icon={Building2}
-            tone="violet"
-          />
-          <StatCard
-            title="Highest Package"
-            value={formatLpa(overview.highestPackageLpa)}
-            subtitle="Top CTC offered"
-            icon={Award}
-            tone="orange"
-          />
-          <StatCard
-            title="Average Package"
-            value={formatLpa(overview.averagePackageLpa)}
-            subtitle="Across all offers"
-            icon={TrendingUp}
-            tone="green"
-          />
-          <StatCard
-            title="Multiple Offers"
-            value={overview.multiOfferStudents}
-            subtitle="Students with 2+ offers"
-            icon={Users}
-            tone="blue"
-          />
+          </div>
         </div>
-      </div>
+      ) : (
+        <PageHeader
+          title="STATISTICS — Company Offers"
+          description={`Company-wise offer summary and package metrics for Batch ${batchYear}.`}
+          actions={
+            <>
+              <ImportButton sheet="PLACED" label="Import Offers" />
+              <ExportButton sheet="statistics" label="Export STATISTICS sheet" />
+              <Button
+                type="button"
+                onClick={() => setIsAddOpen(true)}
+                className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+              >
+                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                Add Company
+              </Button>
+            </>
+          }
+        />
+      )}
+
+      {showOverviewCards && (
+        <StatisticsOverviewCards overview={overview} batchYear={batchYear} />
+      )}
 
       <Card className="rounded-2xl border border-border bg-white shadow-xs">
         <CardHeader className="pb-2">

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3,
   BriefcaseBusiness,
+  ClipboardList,
+  Database,
   FileSpreadsheet,
   GraduationCap,
   Layers,
@@ -39,9 +40,10 @@ interface NavItem {
 
 const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "STATUS - Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Master Data", href: "/master-data", icon: Database },
   { label: "Recruitment Drives", href: "/recruitment", icon: Target },
+  { label: "Company Round Sheet", href: "/company-round-sheet", icon: ClipboardList },
   { label: "Domains & Skills", href: "/domains", icon: Layers },
-  { label: "STATISTICS", href: "/statistics", icon: BarChart3 },
   { label: "PLACED", href: "/placed", icon: BriefcaseBusiness },
   { label: "NON_PLACED", href: "/non-placed", icon: Users },
   { label: "NOT_INTERESTED", href: "/not-interested", icon: UserX },
