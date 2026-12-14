@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { PLACEMENT_STATUSES, SECTIONS } from "@/constants";
+import { DOMAIN_MATCH_MODES, PLACEMENT_STATUSES, SECTIONS } from "@/constants";
 import { requireStaffApi } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
 import {
@@ -17,6 +17,7 @@ const sheetParamSchema = z.enum([
   "non-placed",
   "not-interested",
   "cgpa",
+  "domains",
   "full",
   "template",
 ]);
@@ -29,6 +30,9 @@ const querySchema = z.object({
   maxCgpa: z.coerce.number().min(0).max(10).optional(),
   arrearStatus: z.string().trim().max(40).optional(),
   semester: z.coerce.number().int().min(1).max(8).optional(),
+  domainIds: z.array(z.string().uuid()).optional(),
+  matchMode: z.enum(DOMAIN_MATCH_MODES).optional(),
+  search: z.string().trim().max(120).optional(),
 });
 
 const FILE_LABEL: Record<ExportSheetKind, string> = {
@@ -38,6 +42,7 @@ const FILE_LABEL: Record<ExportSheetKind, string> = {
   "non-placed": "NON_PLACED",
   "not-interested": "NOT_INTERESTED",
   cgpa: "CGPA",
+  domains: "DOMAINS_SKILLS",
   full: "FULL_WORKBOOK",
   template: "IMPORT_TEMPLATE",
 };
@@ -63,7 +68,15 @@ export async function GET(
   }
 
   const { searchParams } = new URL(request.url);
-  const rawQuery: Record<string, string | undefined> = {
+  const domainIdsParam = searchParams.get("domainIds");
+  const parsedDomainIds = domainIdsParam
+    ? domainIdsParam
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    : undefined;
+
+  const rawQuery: Record<string, string | string[] | undefined> = {
     section: searchParams.get("section") || undefined,
     status: searchParams.get("status") || undefined,
     company: searchParams.get("company") || undefined,
@@ -71,6 +84,9 @@ export async function GET(
     maxCgpa: searchParams.get("maxCgpa") || undefined,
     arrearStatus: searchParams.get("arrearStatus") || undefined,
     semester: searchParams.get("semester") || undefined,
+    domainIds: parsedDomainIds && parsedDomainIds.length > 0 ? parsedDomainIds : undefined,
+    matchMode: searchParams.get("matchMode") || undefined,
+    search: searchParams.get("search") || undefined,
   };
 
   const parsedQuery = querySchema.safeParse(rawQuery);
