@@ -2,7 +2,15 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { format } from "date-fns";
-import { ArrowRight, ChevronDown, ChevronUp, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Award,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   deleteStudentAction,
@@ -215,6 +223,53 @@ export function StudentProfileDrawer({
             </div>
           ) : (
             <div className="space-y-6">
+              {detail && detail.offers.length > 0 && (
+                <>
+                  <section className="space-y-2.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Final Placement &amp; Offers ({detail.offers.length})
+                    </h3>
+                    <div className="space-y-2">
+                      {detail.offers.map((offer) => {
+                        const pkgDisplay =
+                          offer.packageRaw ??
+                          (offer.packageAmount !== null
+                            ? `${offer.packageAmount} ${offer.packageUnit}`
+                            : "—");
+                        return (
+                          <div
+                            key={offer.id}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-white">
+                                <Award className="h-4 w-4" aria-hidden="true" />
+                              </div>
+                              <div>
+                                <p className="text-sm font-semibold text-foreground">
+                                  {offer.companyName}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {offer.roleTitle ?? "Placement Offer"}
+                                </p>
+                              </div>
+                            </div>
+                            <Badge
+                              variant="outline"
+                              className="border-emerald-300 bg-white font-semibold text-emerald-700"
+                            >
+                              {pkgDisplay}
+                            </Badge>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  <Separator />
+                </>
+              )}
+
               <section className="space-y-1">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Personal & Contact
@@ -237,6 +292,15 @@ export function StudentProfileDrawer({
                   value={detail?.personalEmail ?? student?.personalEmail}
                 />
                 <DetailRow label="Address" value={detail?.address ?? student?.address} />
+                {(detail?.aspirations ?? student?.aspirations) && (
+                  <DetailRow
+                    label="Aspirations"
+                    value={detail?.aspirations ?? student?.aspirations}
+                  />
+                )}
+                {(detail?.remarks ?? student?.remarks) && (
+                  <DetailRow label="Remarks" value={detail?.remarks ?? student?.remarks} />
+                )}
               </section>
 
               <Separator />
@@ -339,11 +403,15 @@ export function StudentProfileDrawer({
                                   {p.jobRole} • {p.packageDisplay} • {p.roundsAttended}{" "}
                                   {p.roundsAttended === 1 ? "round" : "rounds"}
                                 </div>
-                                {p.eliminatedRoundName && (
-                                  <div className="mt-0.5 text-rose-600">
+                                {p.eliminatedRoundName ? (
+                                  <div className="mt-0.5 font-medium text-rose-600">
                                     Eliminated at: {p.eliminatedRoundName}
                                   </div>
-                                )}
+                                ) : p.currentRoundName ? (
+                                  <div className="mt-0.5 text-muted-foreground">
+                                    Round: {p.currentRoundName}
+                                  </div>
+                                ) : null}
                               </div>
                               <div className="flex items-center gap-1.5">
                                 <Badge variant="outline" className={resultMeta.badgeClassName}>
