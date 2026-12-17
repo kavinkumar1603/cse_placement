@@ -1,8 +1,5 @@
-import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SECTIONS, type Section } from "@/constants";
-import { CACHE_TAGS } from "@/lib/cache/tags";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -276,22 +273,9 @@ async function fetchDashboardSummaryWithClient(
   };
 }
 
-const getCachedDashboardSummary = unstable_cache(
-  async (batchId: string) => fetchDashboardSummaryWithClient(createAdminClient(), batchId),
-  ["dashboard-summary-v1"],
-  { revalidate: 60, tags: [CACHE_TAGS.dashboard] }
-);
-
 export async function getDashboardSummary(
   batchId: string
 ): Promise<DashboardSummaryBundle> {
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    try {
-      return await getCachedDashboardSummary(batchId);
-    } catch {
-      // Fall back to caller session client
-    }
-  }
   return fetchDashboardSummaryWithClient(await createClient(), batchId);
 }
 

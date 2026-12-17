@@ -1,7 +1,4 @@
-import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CACHE_TAGS } from "@/lib/cache/tags";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
@@ -227,22 +224,9 @@ async function fetchCompanyStatisticsWithClient(
   };
 }
 
-const getCachedCompanyStatistics = unstable_cache(
-  async (batchId: string) => fetchCompanyStatisticsWithClient(createAdminClient(), batchId),
-  ["company-statistics-v2"],
-  { revalidate: 60, tags: [CACHE_TAGS.statistics] }
-);
-
 export async function listCompanyStatistics(
   batchId: string
 ): Promise<CompanyStatisticsResult> {
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    try {
-      return await getCachedCompanyStatistics(batchId);
-    } catch {
-      // Fall back to caller session client
-    }
-  }
   return fetchCompanyStatisticsWithClient(await createClient(), batchId);
 }
 

@@ -236,6 +236,8 @@ async function DashboardCoreSection({
   );
 }
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   const [, activeBatch] = await Promise.all([requireStaff(), getActiveBatch()]);
   const batchYear = activeBatch?.batch_year ?? DEFAULT_BATCH_YEAR;
