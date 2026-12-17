@@ -8,6 +8,18 @@ export const inviteStaffSchema = z.object({
 
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;
 
+export const createStaffSchema = z.object({
+  fullName: z.string().trim().min(2, "Full name is required").max(120),
+  email: z.string().trim().email("Enter a valid email address"),
+  password: z
+    .string()
+    .min(6, "Password must be at least 6 characters")
+    .max(72, "Password must be 72 characters or less"),
+  role: z.enum(["coordinator", "admin"]),
+});
+
+export type CreateStaffInput = z.infer<typeof createStaffSchema>;
+
 export const toggleStaffActiveSchema = z.object({
   staffId: z.string().uuid("Invalid staff ID"),
   isActive: z.boolean(),

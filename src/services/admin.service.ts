@@ -3,7 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingRpcError } from "@/lib/supabase/rpc";
 import {
+  createStaffSchema,
   inviteStaffSchema,
+  type CreateStaffInput,
   type InviteStaffInput,
 } from "@/lib/validations/admin";
 import type { StaffProfile, StaffRole } from "@/types/auth";
@@ -71,6 +73,66 @@ export async function inviteStaffUser(
     entity_type: "profiles",
     entity_id: invited.user.id,
     details: { email: parsed.email.toLowerCase(), role: parsed.role },
+  });
+}
+
+export async function createStaffUser(
+  input: CreateStaffInput,
+  actorId: string
+): Promise<void> {
+  const parsed = createStaffSchema.parse(input);
+  const supabase = await createClient();
+  const normalizedEmail = parsed.email.toLowerCase();
+
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("id")
+    .ilike("email", normalizedEmail)
+    .maybeSingle();
+
+  if (existingProfile) {
+    throw new Error("A staff account with this email already exists.");
+  }
+
+  const adminClient = createAdminClient();
+  const { data: created, error: createError } =
+    await adminClient.auth.admin.createUser({
+      email: normalizedEmail,
+      password: parsed.password,
+      email_confirm: true,
+      user_metadata: { full_name: parsed.fullName },
+    });
+
+  if (createError || !created.user) {
+    throw new Error(
+      createError?.message ?? "Unable to create Supabase Auth user."
+    );
+  }
+
+  const { error: profileError } = await adminClient.from("profiles").upsert(
+    {
+      id: created.user.id,
+      full_name: parsed.fullName,
+      email: normalizedEmail,
+      role: parsed.role,
+      is_active: true,
+    },
+    { onConflict: "id" }
+  );
+
+  if (profileError) {
+    await adminClient.auth.admin.deleteUser(created.user.id).catch(() => undefined);
+    throw new Error("User created in Auth, but failed to create staff profile.");
+  }
+
+  invalidateStaffProfileCache(created.user.id);
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "staff.create",
+    entity_type: "profiles",
+    entity_id: created.user.id,
+    details: { email: normalizedEmail, role: parsed.role },
   });
 }
 

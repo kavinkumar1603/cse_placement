@@ -6,14 +6,17 @@ import { requireAdmin } from "@/lib/permissions";
 import {
   changeStaffRoleSchema,
   createBatchSchema,
+  createStaffSchema,
   inviteStaffSchema,
   setActiveBatchSchema,
   toggleStaffActiveSchema,
+  type CreateStaffInput,
   type InviteStaffInput,
 } from "@/lib/validations/admin";
 import {
   changeStaffRole,
   createBatch,
+  createStaffUser,
   inviteStaffUser,
   setActiveBatch,
   setStaffActive,
@@ -41,6 +44,31 @@ function revalidateActiveBatchRoutes() {
   revalidatePath("/settings");
   revalidatePath("/audit-logs");
   revalidatePath("/(dashboard)", "layout");
+}
+
+export async function createStaffAction(
+  input: CreateStaffInput
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = createStaffSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid user details.",
+    };
+  }
+
+  try {
+    await createStaffUser(parsed.data, admin.userId);
+    revalidateStaffSettingsRoutes();
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to create user.",
+    };
+  }
 }
 
 export async function inviteStaffAction(

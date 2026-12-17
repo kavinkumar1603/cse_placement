@@ -3,11 +3,12 @@
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Loader2, Plus, UserPlus } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2, Plus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import {
   changeStaffRoleAction,
   createBatchAction,
+  createStaffAction,
   inviteStaffAction,
   setActiveBatchAction,
   toggleStaffActiveAction,
@@ -42,7 +43,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { inviteStaffSchema, type InviteStaffInput } from "@/lib/validations/admin";
+import {
+  createStaffSchema,
+  inviteStaffSchema,
+  type CreateStaffInput,
+  type InviteStaffInput,
+} from "@/lib/validations/admin";
 import type { BatchRecord } from "@/services/batch.service";
 import type { StaffProfile, StaffRole } from "@/types/auth";
 
@@ -57,6 +63,8 @@ export function SettingsView({
   staffList,
   batches,
 }: SettingsViewProps) {
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const [newBatchYear, setNewBatchYear] = useState("2029");
@@ -77,6 +85,30 @@ export function SettingsView({
       role: "coordinator",
     },
   });
+
+  const createUserForm = useForm<CreateStaffInput>({
+    resolver: zodResolver(createStaffSchema),
+    defaultValues: {
+      fullName: "",
+      email: "",
+      password: "",
+      role: "coordinator",
+    },
+  });
+
+  const onCreateUserSubmit = (values: CreateStaffInput) => {
+    startTransition(async () => {
+      const result = await createStaffAction(values);
+      if (!result.success) {
+        toast.error(result.error ?? "Failed to create user.");
+        return;
+      }
+      toast.success(`User account created for ${values.email}. They can sign in immediately.`);
+      createUserForm.reset();
+      setShowCreatePassword(false);
+      setCreateUserOpen(false);
+    });
+  };
 
   const onInviteSubmit = (values: InviteStaffInput) => {
     startTransition(async () => {
@@ -151,10 +183,25 @@ export function SettingsView({
         title="Staff & Settings"
         description="Manage department placement staff accounts and active academic batches."
         actions={
-          <Button type="button" onClick={() => setInviteOpen(true)}>
-            <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
-            Invite Staff
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setInviteOpen(true)}
+              className="rounded-xl"
+            >
+              <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Invite by Email
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setCreateUserOpen(true)}
+              className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+            >
+              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              Create User
+            </Button>
+          </div>
         }
       />
 
@@ -299,6 +346,122 @@ export function SettingsView({
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Staff User</DialogTitle>
+            <DialogDescription>
+              Create an active department staff account with a password so they can sign in immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={createUserForm.handleSubmit(onCreateUserSubmit)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="create-name">Full Name</Label>
+              <Input
+                id="create-name"
+                placeholder="e.g. Priya Sharma"
+                disabled={isPending}
+                {...createUserForm.register("fullName")}
+              />
+              {createUserForm.formState.errors.fullName && (
+                <p className="text-xs text-destructive">
+                  {createUserForm.formState.errors.fullName.message}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-email">Email</Label>
+              <Input
+                id="create-email"
+                type="email"
+                placeholder="staff@sece.ac.in"
+                disabled={isPending}
+                {...createUserForm.register("email")}
+              />
+              {createUserForm.formState.errors.email && (
+                <p className="text-xs text-destructive">
+                  {createUserForm.formState.errors.email.message}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="create-password"
+                  type={showCreatePassword ? "text" : "password"}
+                  placeholder="Minimum 6 characters"
+                  className="pr-10"
+                  disabled={isPending}
+                  {...createUserForm.register("password")}
+                />
+                <button
+                  type="button"
+                  suppressHydrationWarning
+                  onClick={() => setShowCreatePassword((prev) => !prev)}
+                  aria-label={showCreatePassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  tabIndex={-1}
+                >
+                  {showCreatePassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              {createUserForm.formState.errors.password && (
+                <p className="text-xs text-destructive">
+                  {createUserForm.formState.errors.password.message}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-role">Role</Label>
+              <Controller
+                control={createUserForm.control}
+                name="role"
+                render={({ field }) => (
+                  <Select
+                    value={field.value}
+                    onValueChange={(val) => field.onChange(val)}
+                    disabled={isPending}
+                  >
+                    <SelectTrigger id="create-role">
+                      <SelectValue>
+                        {field.value === "admin" ? "Admin" : "Coordinator"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="coordinator">Coordinator</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateUserOpen(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isPending}
+                className="bg-[#7367f0] text-white hover:bg-[#6256e5]"
+              >
+                {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                Create User
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent>
