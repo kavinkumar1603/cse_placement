@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaffApi } from "@/lib/permissions";
+import { verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
 import { confirmImport, type ConfirmImportPayload } from "@/services/import.service";
 
@@ -23,6 +24,10 @@ const confirmSchema = z.object({
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Forbidden origin." }, { status: 403 });
+  }
+
   const auth = await requireStaffApi();
   if (auth.errorResponse) return auth.errorResponse;
 
@@ -75,10 +80,10 @@ export async function POST(request: Request) {
     revalidatePath("/imports");
 
     return NextResponse.json(result);
-  } catch (err) {
+  } catch {
     return NextResponse.json(
       {
-        error: err instanceof Error ? err.message : "Failed to save imported data.",
+        error: "Failed to save imported data. Please verify the workbook rows and try again.",
       },
       { status: 500 }
     );

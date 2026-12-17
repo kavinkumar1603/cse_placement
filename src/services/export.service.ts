@@ -1,6 +1,7 @@
 import "server-only";
 
 import ExcelJS from "exceljs";
+import { sanitizeExcelCell } from "@/lib/security/sanitize";
 import {
   ROUND_RESULT_META,
   STATUS_META,
@@ -122,7 +123,11 @@ function styleHeaderRow(
 
 function applyRowBorders(row: ExcelJS.Row, colCount: number) {
   for (let c = 1; c <= colCount; c++) {
-    row.getCell(c).border = THIN_BORDER;
+    const cell = row.getCell(c);
+    if (typeof cell.value === "string") {
+      cell.value = sanitizeExcelCell(cell.value);
+    }
+    cell.border = THIN_BORDER;
   }
 }
 

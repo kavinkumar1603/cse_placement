@@ -1,6 +1,7 @@
 import "server-only";
 
 import ExcelJS from "exceljs";
+import { sanitizeExcelRow } from "@/lib/security/sanitize";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
 import { listStudentsWithDomains, type StudentDomainRow } from "@/services/domain.service";
@@ -274,7 +275,7 @@ export async function generateDriveReportWorkbook(
       rowValues.push(contactParts.join(" | ") || "—");
     }
 
-    const row = sheet1.addRow(rowValues);
+    const row = sheet1.addRow(sanitizeExcelRow(rowValues));
     row.eachCell((cell) => {
       cell.border = THIN_BORDER;
       cell.alignment = { vertical: "middle", wrapText: true };
@@ -291,7 +292,7 @@ export async function generateDriveReportWorkbook(
   );
 
   preview.domainSummary.forEach((d) => {
-    const row = sheet2.addRow([d.domainName, d.matchingCount, d.selectedCount]);
+    const row = sheet2.addRow(sanitizeExcelRow([d.domainName, d.matchingCount, d.selectedCount]));
     row.eachCell((cell, colNumber) => {
       cell.border = THIN_BORDER;
       cell.alignment = {

@@ -5,6 +5,7 @@ import {
   type ImportableSheetType,
 } from "@/lib/excel/sheet-config";
 import { requireStaffApi } from "@/lib/permissions";
+import { hasZipMagicBytes, verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
 import { previewImportWorkbook } from "@/services/import.service";
 
@@ -19,6 +20,10 @@ const previewOptionsSchema = z.object({
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Forbidden origin." }, { status: 403 });
+  }
+
   const auth = await requireStaffApi();
   if (auth.errorResponse) return auth.errorResponse;
 
@@ -80,6 +85,12 @@ export async function POST(request: Request) {
 
   try {
     const buffer = await file.arrayBuffer();
+    if (!hasZipMagicBytes(buffer)) {
+      return NextResponse.json(
+        { error: "Invalid .xlsx file signature." },
+        { status: 400 }
+      );
+    }
     const preview = await previewImportWorkbook(activeBatch.id, file.name, buffer, {
       mode: parsedOptions.data.mode,
       sheetType: parsedOptions.data.sheetType as ImportableSheetType | undefined,

@@ -1,8 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
-import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import {
+  DOMAIN_MATCH_MODES,
+  PLACEMENT_STATUSES,
+  SECTIONS,
+  type DomainMatchMode,
+  type PlacementStatus,
+  type Section,
+} from "@/constants";
 import { requireStaff } from "@/lib/permissions";
 import type {
   DomainInput,
@@ -60,6 +68,17 @@ export async function updateStudentDomainsAction(
   return { success: true, data: { domains } };
 }
 
+const domainFilterSchema = z.object({
+  domainIds: z.array(z.string().uuid()).max(50).optional(),
+  matchMode: z.enum(DOMAIN_MATCH_MODES).optional(),
+  section: z.union([z.enum(SECTIONS), z.literal("ALL")]).optional(),
+  minCgpa: z.number().min(0).max(10).optional(),
+  maxArrears: z.number().int().min(0).max(50).optional(),
+  skills: z.array(z.string().max(60)).max(30).optional(),
+  statuses: z.array(z.enum(PLACEMENT_STATUSES)).max(10).optional(),
+  search: z.string().max(100).optional(),
+});
+
 export async function filterStudentsByDomainAction(filters: {
   domainIds?: string[];
   matchMode?: DomainMatchMode;
@@ -71,11 +90,15 @@ export async function filterStudentsByDomainAction(filters: {
   search?: string;
 }): Promise<ActionResult<StudentDomainRow[]>> {
   await requireStaff();
+  const parsed = domainFilterSchema.safeParse(filters);
+  if (!parsed.success) {
+    return { success: false, error: "Invalid domain filter parameters." };
+  }
   const activeBatch = await getActiveBatch();
   if (!activeBatch) {
     return { success: false, error: "No active batch found." };
   }
-  const rows = await listStudentsWithDomains(activeBatch.id, filters);
+  const rows = await listStudentsWithDomains(activeBatch.id, parsed.data);
   return { success: true, data: rows };
 }
 

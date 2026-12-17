@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaffApi } from "@/lib/permissions";
+import { sanitizeExcelCell } from "@/lib/security/sanitize";
 import { getImportErrorsForBatch } from "@/services/import.service";
 
 const idSchema = z.string().uuid("Invalid import batch ID");
@@ -35,11 +36,11 @@ export async function GET(
 
   for (const row of errors) {
     sheet.addRow({
-      sheetName: row.sheet_name,
+      sheetName: sanitizeExcelCell(row.sheet_name),
       rowNumber: row.row_number,
-      identifier: row.identifier ?? "",
-      errorMessage: row.error_message,
-      rawData: row.raw_data ? JSON.stringify(row.raw_data) : "",
+      identifier: sanitizeExcelCell(row.identifier ?? ""),
+      errorMessage: sanitizeExcelCell(row.error_message),
+      rawData: row.raw_data ? sanitizeExcelCell(JSON.stringify(row.raw_data)) : "",
     });
   }
 
@@ -51,6 +52,7 @@ export async function GET(
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="import-errors-${parsedId.data}.xlsx"`,
+      "Cache-Control": "private, no-store",
     },
   });
 }

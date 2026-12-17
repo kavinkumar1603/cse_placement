@@ -5,6 +5,7 @@ import { CACHE_TAGS } from "@/lib/cache/tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
+import { sanitizePostgrestSearch } from "@/lib/security/sanitize";
 import type { Database } from "@/types/database";
 import {
   domainSchema,
@@ -263,10 +264,12 @@ export async function listStudentsWithDomains(
   }
 
   if (filters.search?.trim()) {
-    const term = filters.search.trim();
-    query = query.or(
-      `name.ilike.%${term}%,register_no.ilike.%${term}%,roll_no.ilike.%${term}%`
-    );
+    const term = sanitizePostgrestSearch(filters.search);
+    if (term) {
+      query = query.or(
+        `name.ilike.%${term}%,register_no.ilike.%${term}%,roll_no.ilike.%${term}%`
+      );
+    }
   }
 
   const { data, error } = await query;
