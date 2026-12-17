@@ -351,6 +351,7 @@ export function PlacedView({
                             {hasMultiple && (
                               <button
                                 type="button"
+                                suppressHydrationWarning
                                 onClick={() => toggleExpand(student.studentId)}
                                 className="inline-flex items-center"
                               >

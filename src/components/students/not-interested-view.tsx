@@ -115,6 +115,7 @@ export function NotInterestedView({
         return (
           <button
             type="button"
+            suppressHydrationWarning
             onClick={() => setViewingStudent(row)}
             className="flex items-center gap-2.5 text-left font-semibold text-foreground hover:text-[#7367f0] focus-visible:outline-none"
           >

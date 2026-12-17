@@ -190,6 +190,7 @@ export function DataTable<TData>({
                         {col.sortValue ? (
                           <button
                             type="button"
+                            suppressHydrationWarning
                             onClick={() => toggleSort(col.id)}
                             className={cn(
                               "inline-flex items-center gap-1.5 hover:text-foreground focus-visible:outline-none focus-visible:underline",

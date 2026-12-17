@@ -194,6 +194,7 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
         cell: (row) => (
           <button
             type="button"
+            suppressHydrationWarning
             onClick={() => setViewingStudent(row)}
             className="whitespace-nowrap text-left font-semibold text-foreground hover:text-[#7367f0] focus-visible:outline-none"
           >
