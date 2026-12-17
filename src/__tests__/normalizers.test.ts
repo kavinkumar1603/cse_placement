@@ -67,5 +67,20 @@ describe("Excel normalizers", () => {
       unit: "INR",
       raw: "12,00,000",
     });
+    expect(normalizePackage("89K per Month(INTERNSHIP) / 44L CTC")).toEqual({
+      amount: 44,
+      unit: "LPA",
+      raw: "89K per Month(INTERNSHIP) / 44L CTC",
+    });
+    expect(normalizePackage("15k per Month")).toEqual({
+      amount: 15000,
+      unit: "INR",
+      raw: "15k per Month",
+    });
+    expect(normalizePackage("89K")).toEqual({
+      amount: 89000,
+      unit: "INR",
+      raw: "89K",
+    });
   });
 });

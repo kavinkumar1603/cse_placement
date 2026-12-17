@@ -174,17 +174,28 @@ export function normalizePackage(value: unknown): {
   }
 
   const cleaned = raw.replace(/,/g, "");
+
+  // 1. Prefer explicit annual CTC / LPA / Lakhs value (handles e.g. "89K per Month(INTERNSHIP) / 44L CTC", "40K per Month/15 LPA", "7.5k per month(intern) / 4 CTC")
+  const ctcMatch = cleaned.match(
+    /(\d+(?:\.\d+)?)\s*(?:lpa|lac|lakh|l\b(?:\s*ctc)?|ctc\b)/i
+  );
+  if (ctcMatch) {
+    return { amount: Number(ctcMatch[1]), unit: "LPA", raw };
+  }
+
+  // 2. Handle "K" (thousands / monthly stipend, e.g. "15k per Month", "89K") as INR, never LPA
+  const kMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+  if (kMatch) {
+    const numInr = Number((Number(kMatch[1]) * 1000).toFixed(2));
+    return { amount: numInr, unit: "INR", raw };
+  }
+
   const numMatch = cleaned.match(/(\d+(?:\.\d+)?)/);
   if (!numMatch) {
     return { amount: null, unit: "LPA", raw };
   }
 
   const num = Number(numMatch[1]);
-  const lower = raw.toLowerCase();
-
-  if (lower.includes("lpa") || lower.includes("lac") || lower.includes("lakh")) {
-    return { amount: num, unit: "LPA", raw };
-  }
   if (num >= 10000) {
     return { amount: num, unit: "INR", raw };
   }
