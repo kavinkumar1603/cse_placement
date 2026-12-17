@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   DOMAIN_MATCH_MODES,
   DRIVE_STATUSES,
+  PLACEMENT_STATUSES,
   ROUND_RESULTS,
   SECTIONS,
 } from "@/constants";
@@ -15,8 +16,8 @@ export type DomainInput = z.infer<typeof domainSchema>;
 
 export const studentDomainsUpdateSchema = z.object({
   studentId: z.string().uuid(),
-  domainIds: z.array(z.string().uuid()),
-  skills: z.array(z.string().trim().min(1).max(50)).optional(),
+  domainIds: z.array(z.string().uuid()).max(50),
+  skills: z.array(z.string().trim().min(1).max(50)).max(50).optional(),
 });
 
 export type StudentDomainsUpdateInput = z.infer<typeof studentDomainsUpdateSchema>;
@@ -39,7 +40,7 @@ export const recruitmentDriveSchema = z.object({
   driveDate: z.string().trim().optional().default(""),
   status: z.enum(DRIVE_STATUSES).default("active"),
   domainMatchMode: z.enum(DOMAIN_MATCH_MODES).default("ANY"),
-  requiredDomainIds: z.array(z.string().uuid()).default([]),
+  requiredDomainIds: z.array(z.string().uuid()).max(50).default([]),
   minCgpa: z
     .string()
     .trim()
@@ -60,7 +61,7 @@ export const recruitmentDriveSchema = z.object({
     ),
   allowedSections: z.array(z.enum(SECTIONS)).min(1, "Select at least one section").default(["A", "B", "C", "D"]),
   description: z.string().trim().max(1000).optional().default(""),
-  initialRounds: z.array(z.string().trim().min(1).max(100)).optional(),
+  initialRounds: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
 });
 
 export type RecruitmentDriveInput = z.infer<typeof recruitmentDriveSchema>;
@@ -74,7 +75,7 @@ export type RecruitmentRoundInput = z.infer<typeof recruitmentRoundSchema>;
 
 export const roundResultUpdateSchema = z.object({
   driveId: z.string().uuid(),
-  applicationIds: z.array(z.string().uuid()).min(1, "Select at least one applicant"),
+  applicationIds: z.array(z.string().uuid()).min(1, "Select at least one applicant").max(2000),
   roundId: z.string().uuid("Select a round"),
   result: z.enum(ROUND_RESULTS),
   remarks: z.string().trim().max(500).optional().default(""),
@@ -98,14 +99,14 @@ export type RoundResultSnapshot = z.infer<typeof roundResultSnapshotSchema>;
 
 export const undoRoundUpdateSchema = z.object({
   driveId: z.string().uuid(),
-  snapshots: z.array(roundResultSnapshotSchema).min(1),
+  snapshots: z.array(roundResultSnapshotSchema).min(1).max(2000),
 });
 
 export type UndoRoundUpdateInput = z.infer<typeof undoRoundUpdateSchema>;
 
 export const addDriveApplicantsSchema = z.object({
   driveId: z.string().uuid(),
-  studentIds: z.array(z.string().uuid()).min(1, "Select at least one student"),
+  studentIds: z.array(z.string().uuid()).min(1, "Select at least one student").max(2000),
   allowPlaced: z.boolean().default(false),
 });
 
@@ -136,14 +137,38 @@ export type ImportDriveStudentRowInput = z.infer<typeof importDriveStudentRowSch
 
 export const importDriveStudentsSchema = z.object({
   driveId: z.string().uuid(),
-  rows: z.array(importDriveStudentRowSchema).min(1, "No valid rows to import"),
+  rows: z.array(importDriveStudentRowSchema).min(1, "No valid rows to import").max(2000),
 });
 
 export type ImportDriveStudentsInput = z.infer<typeof importDriveStudentsSchema>;
 
 export const removeDriveApplicantsSchema = z.object({
   driveId: z.string().uuid(),
-  applicationIds: z.array(z.string().uuid()).min(1, "Select at least one applicant"),
+  applicationIds: z.array(z.string().uuid()).min(1, "Select at least one applicant").max(2000),
 });
 
 export type RemoveDriveApplicantsInput = z.infer<typeof removeDriveApplicantsSchema>;
+
+export const uuidSchema = z.string().uuid();
+
+export function isUuid(value: unknown): value is string {
+  return uuidSchema.safeParse(value).success;
+}
+
+export const reorderRoundsSchema = z.object({
+  driveId: z.string().uuid(),
+  roundIds: z.array(z.string().uuid()).min(1).max(50),
+});
+
+export const domainFilterSchema = z.object({
+  domainIds: z.array(z.string().uuid()).max(50).optional(),
+  matchMode: z.enum(DOMAIN_MATCH_MODES).optional(),
+  section: z.union([z.enum(SECTIONS), z.literal("ALL")]).optional(),
+  minCgpa: z.number().min(0).max(10).optional(),
+  maxArrears: z.number().int().min(0).max(50).optional(),
+  skills: z.array(z.string().max(60)).max(30).optional(),
+  statuses: z.array(z.enum(PLACEMENT_STATUSES)).max(10).optional(),
+  search: z.string().max(100).optional(),
+});
+
+export type DomainFilterInput = z.infer<typeof domainFilterSchema>;

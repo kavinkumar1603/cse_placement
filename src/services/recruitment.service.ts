@@ -10,6 +10,7 @@ import type {
 import { CACHE_TAGS } from "@/lib/cache/tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
+import { chunk, fetchAllRows } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
 import { fetchDomainsWithClient, type DomainItem } from "@/services/domain.service";
 import type { Database } from "@/types/database";
@@ -30,6 +31,7 @@ import {
   type RoundResultUpdateInput,
   type UndoRoundUpdateInput,
 } from "@/lib/validations/recruitment";
+import { toPublicDbError } from "@/lib/errors";
 
 export interface RecruitmentDriveSummary {
   id: string;
@@ -515,7 +517,7 @@ export async function createRecruitmentDrive(
     .single();
 
   if (error || !drive) {
-    return { success: false, error: error?.message ?? "Failed to create drive." };
+    return { success: false, error: toPublicDbError(error, "Failed to create drive.") };
   }
 
   if (d.requiredDomainIds.length > 0) {
@@ -584,7 +586,7 @@ export async function updateRecruitmentDrive(
     .eq("id", driveId);
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
 
   await supabase.from("drive_required_domains").delete().eq("drive_id", driveId);
@@ -636,7 +638,7 @@ export async function addRecruitmentRound(
   });
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
   return { success: true };
 }
@@ -660,7 +662,7 @@ export async function updateRecruitmentRound(
     .eq("id", roundId);
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
   return { success: true };
 }
@@ -673,7 +675,7 @@ export async function deleteRecruitmentRound(
     p_round_id: roundId,
   });
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
   return { success: true };
 }
@@ -683,12 +685,36 @@ export async function reorderRecruitmentRounds(
   roundIds: string[]
 ): Promise<{ success: boolean; error?: string }> {
   const supabase = await createClient();
+
+  // The RPC shifts every round out of the way and then re-numbers only the ids
+  // it is given, so a partial or foreign id list would leave rounds stranded
+  // at round_order + 10000. Require an exact permutation of the drive's rounds.
+  const { data: existingRounds, error: roundsError } = await supabase
+    .from("recruitment_rounds")
+    .select("id")
+    .eq("drive_id", driveId);
+  if (roundsError) {
+    return { success: false, error: "Unable to load recruitment rounds." };
+  }
+  const existingIds = new Set((existingRounds ?? []).map((r) => r.id));
+  const requestedIds = new Set(roundIds);
+  if (
+    requestedIds.size !== roundIds.length ||
+    requestedIds.size !== existingIds.size ||
+    roundIds.some((id) => !existingIds.has(id))
+  ) {
+    return {
+      success: false,
+      error: "Round order is out of date. Please refresh the page and try again.",
+    };
+  }
+
   const { error } = await supabase.rpc("reorder_recruitment_rounds", {
     p_drive_id: driveId,
     p_round_ids: roundIds,
   });
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
   return { success: true };
 }
@@ -703,9 +729,19 @@ export async function addStudentsToDrive(
   }
 
   const supabase = await createClient();
-  const { driveId, studentIds, allowPlaced } = parsed.data;
+  const { driveId, allowPlaced } = parsed.data;
+  const studentIds = Array.from(new Set(parsed.data.studentIds));
 
-  const [firstRoundRes, existingRes, statusRes] = await Promise.all([
+  const { data: drive } = await supabase
+    .from("recruitment_drives")
+    .select("id, batch_id")
+    .eq("id", driveId)
+    .maybeSingle();
+  if (!drive) {
+    return { success: false, error: "Recruitment drive not found." };
+  }
+
+  const [firstRoundRes, existingRes, studentsRes] = await Promise.all([
     supabase
       .from("recruitment_rounds")
       .select("id")
@@ -717,18 +753,25 @@ export async function addStudentsToDrive(
       .from("drive_applications")
       .select("student_id")
       .eq("drive_id", driveId),
+    // Only students of the drive's own batch may be added to it.
     supabase
-      .from("student_status")
-      .select("student_id, status")
-      .in("student_id", studentIds),
+      .from("students")
+      .select("id, student_status(status)")
+      .eq("batch_id", drive.batch_id)
+      .in("id", studentIds),
   ]);
 
   const existingSet = new Set((existingRes.data ?? []).map((r) => r.student_id));
-  const statusMap = new Map((statusRes.data ?? []).map((r) => [r.student_id, r.status]));
+  const statusMap = new Map<string, PlacementStatus>();
+  for (const s of studentsRes.data ?? []) {
+    const st = Array.isArray(s.student_status) ? s.student_status[0] : s.student_status;
+    statusMap.set(s.id, (st?.status ?? "non_placed") as PlacementStatus);
+  }
 
-  const eligibleIds = Array.from(new Set(studentIds)).filter((id) => {
+  const eligibleIds = studentIds.filter((id) => {
     if (existingSet.has(id)) return false;
-    const st = statusMap.get(id) ?? "non_placed";
+    const st = statusMap.get(id);
+    if (!st) return false; // not in this drive's batch
     if (!allowPlaced && st === "placed") return false;
     return true;
   });
@@ -758,7 +801,7 @@ export async function addStudentsToDrive(
     .select("id");
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
 
   if (firstRoundId && insertedApps && insertedApps.length > 0) {
@@ -988,7 +1031,10 @@ export async function importStudentsToDriveFromExcel(
       .select("id, register_no");
 
     if (createErr) {
-      return { success: false, error: `Failed to create new students: ${createErr.message}` };
+      return {
+        success: false,
+        error: toPublicDbError(createErr, "Failed to create new students from the Excel file."),
+      };
     }
 
     const createdList = createdStudents ?? [];
@@ -1041,29 +1087,42 @@ export async function importStudentsToDriveFromExcel(
   }> = [];
 
   let skippedCount = 0;
+  // Students whose imported result is FINALLY_SELECTED. They are inserted as
+  // PENDING and then promoted through `update_drive_round_results`, which
+  // atomically records the offer and marks the student as placed, exactly
+  // like a manual final selection in the drive workspace.
+  const finalSelectionRoundByStudent = new Map<string, string>();
   for (const row of uniqueRows) {
     const studentId = resolvedStudentIds.get(row.rollNo);
     if (!studentId) continue;
 
+    // Two rows (e.g. different Roll Nos sharing an email) can resolve to the
+    // same student; inserting both would violate unique (drive_id, student_id)
+    // and fail the whole batch.
     if (existingDriveStudents.has(studentId)) {
       skippedCount++;
       continue;
     }
+    existingDriveStudents.add(studentId);
 
     const roundId = resolveDriveRoundId(rounds, row.currentRound);
     const isEliminated = row.currentResult === "ELIMINATED";
-    const isSelected = row.currentResult === "FINALLY_SELECTED";
+    const isSelected = row.currentResult === "FINALLY_SELECTED" && roundId !== null;
     const combinedRemarks =
       row.remarks?.trim() || (row.resumeLink ? `Resume: ${row.resumeLink}` : null);
+
+    if (isSelected && roundId) {
+      finalSelectionRoundByStudent.set(studentId, roundId);
+    }
 
     applicationsToInsert.push({
       drive_id: driveId,
       student_id: studentId,
       current_round_id: roundId,
-      current_result: row.currentResult,
+      current_result: isSelected ? "PENDING" : row.currentResult,
       eliminated_round_id: isEliminated ? roundId : null,
       eliminated_at: isEliminated ? nowIso : null,
-      selected_at: isSelected ? nowIso : null,
+      selected_at: null,
       remarks: combinedRemarks,
       added_by: actorId,
       updated_by: actorId,
@@ -1090,17 +1149,20 @@ export async function importStudentsToDriveFromExcel(
     const { data: insertedApps, error: insertAppsErr } = await supabase
       .from("drive_applications")
       .insert(applicationsToInsert)
-      .select("id, current_round_id, current_result, remarks");
+      .select("id, student_id, current_round_id, current_result, remarks");
 
     if (insertAppsErr) {
-      return { success: false, error: insertAppsErr.message };
+      return { success: false, error: toPublicDbError(insertAppsErr, "Unable to save changes. Please try again.") };
     }
 
     const insertedList = insertedApps ?? [];
     addedCount = insertedList.length;
 
     const historyRows = insertedList
-      .filter((app) => app.current_round_id !== null)
+      .filter(
+        (app) =>
+          app.current_round_id !== null && !finalSelectionRoundByStudent.has(app.student_id)
+      )
       .map((app) => ({
         application_id: app.id,
         round_id: app.current_round_id!,
@@ -1111,6 +1173,32 @@ export async function importStudentsToDriveFromExcel(
 
     if (historyRows.length > 0) {
       await supabase.from("round_results_history").insert(historyRows);
+    }
+
+    const selectedAppsByRound = new Map<string, string[]>();
+    for (const app of insertedList) {
+      const roundId = finalSelectionRoundByStudent.get(app.student_id);
+      if (!roundId) continue;
+      const list = selectedAppsByRound.get(roundId) ?? [];
+      list.push(app.id);
+      selectedAppsByRound.set(roundId, list);
+    }
+
+    for (const [roundId, applicationIds] of selectedAppsByRound) {
+      const { error: selectError } = await supabase.rpc("update_drive_round_results", {
+        p_drive_id: driveId,
+        p_application_ids: applicationIds,
+        p_round_id: roundId,
+        p_result: "FINALLY_SELECTED",
+        p_remarks: "Finally selected (imported via Excel)",
+        p_advance_to_next: false,
+        p_actor_id: actorId,
+      });
+      if (selectError) {
+        rowErrors.push(
+          `${applicationIds.length} finally selected student(s) were added as Pending because their placement could not be recorded. Mark them as Finally Selected from the drive page.`
+        );
+      }
     }
   }
 
@@ -1155,7 +1243,7 @@ export async function removeStudentsFromDrive(
     .select("id");
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
 
   const removedCount = deleted?.length ?? 0;
@@ -1263,7 +1351,7 @@ export async function updateDriveRoundResults(
   });
 
   if (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: toPublicDbError(error, "Unable to save changes. Please try again.") };
   }
 
   // Also advance SHORTLISTED applicants to the next round when advanceToNext is enabled
@@ -1292,9 +1380,17 @@ export async function updateDriveRoundResults(
       p_advance_to_next: false,
       p_actor_id: actorId,
     });
-    if (!elimRes.error) {
-      eliminatedCount = unselectedIds.length;
+    if (elimRes.error) {
+      // The selected applicants were already saved; surface the partial
+      // failure instead of silently reporting zero eliminations.
+      const resObjPartial = (data ?? {}) as { updated?: number };
+      return {
+        success: false,
+        error: `Updated ${resObjPartial.updated ?? 0} selected applicant(s), but could not eliminate the ${unselectedIds.length} unselected applicant(s). Please retry the elimination.`,
+      };
     }
+    const elimData = (elimRes.data ?? {}) as { updated?: number };
+    eliminatedCount = elimData.updated ?? unselectedIds.length;
   }
 
   const resObj = (data ?? {}) as { updated?: number; finally_selected?: number };
@@ -1320,33 +1416,71 @@ export async function undoDriveRoundUpdate(
   const supabase = await createClient();
   const { driveId, snapshots } = parsed.data;
 
-  await Promise.all(
-    snapshots.map((snap) =>
-      supabase
-        .from("drive_applications")
-        .update({
-          current_round_id: snap.currentRoundId,
-          current_result: snap.currentResult,
-          eliminated_round_id: snap.eliminatedRoundId,
-          eliminated_at: snap.eliminatedAt,
-          selected_at: snap.selectedAt,
-          remarks: snap.remarks,
-          updated_by: actorId,
-        })
-        .eq("drive_id", driveId)
-        .eq("id", snap.id)
-    )
+  // A FINALLY_SELECTED update also created a placement offer and marked the
+  // student as placed. Rolling back only the application row would leave the
+  // student "placed" with an orphaned offer, so refuse that case explicitly.
+  const { data: currentRows, error: currentError } = await supabase
+    .from("drive_applications")
+    .select("id, current_result")
+    .eq("drive_id", driveId)
+    .in(
+      "id",
+      snapshots.map((snap) => snap.id)
+    );
+  if (currentError) {
+    return { success: false, error: "Unable to load applicants for undo." };
+  }
+  const currentById = new Map((currentRows ?? []).map((r) => [r.id, r.current_result]));
+  const revertsFinalSelection = snapshots.some(
+    (snap) =>
+      currentById.get(snap.id) === "FINALLY_SELECTED" &&
+      snap.currentResult !== "FINALLY_SELECTED"
   );
+  if (revertsFinalSelection) {
+    return {
+      success: false,
+      error:
+        "Final selections cannot be undone here because an offer and placed status were recorded. Update the applicant's result and remove the offer from Placed Students instead.",
+    };
+  }
+
+  const results = await Promise.all(
+    snapshots
+      .filter((snap) => currentById.has(snap.id))
+      .map((snap) =>
+        supabase
+          .from("drive_applications")
+          .update({
+            current_round_id: snap.currentRoundId,
+            current_result: snap.currentResult,
+            eliminated_round_id: snap.eliminatedRoundId,
+            eliminated_at: snap.eliminatedAt,
+            selected_at: snap.selectedAt,
+            remarks: snap.remarks,
+            updated_by: actorId,
+          })
+          .eq("drive_id", driveId)
+          .eq("id", snap.id)
+          .select("id")
+      )
+  );
+
+  const restoredCount = results.reduce((sum, res) => sum + (res.data?.length ?? 0), 0);
+  const failedCount = results.filter((res) => res.error).length;
 
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
     action: "DRIVE_ROUND_RESULTS_UNDONE",
     entity_type: "recruitment_drive",
     entity_id: driveId,
-    details: { restored: snapshots.length },
+    details: { restored: restoredCount, failed: failedCount },
   });
 
-  return { success: true, restoredCount: snapshots.length };
+  if (restoredCount === 0) {
+    return { success: false, error: "Nothing was restored. The applicants may have been removed." };
+  }
+
+  return { success: true, restoredCount };
 }
 
 export async function getStudentRecruitmentHistory(
@@ -1487,6 +1621,31 @@ export async function getStudentRecruitmentHistory(
   };
 }
 
+/**
+ * Loads CLEARED / FINALLY_SELECTED history rows for many applications. Ids are
+ * chunked to keep the `in.(...)` filter well inside URL length limits, and each
+ * chunk is paginated past PostgREST's 1000-row response cap.
+ */
+async function fetchRoundOutcomeHistory(
+  supabase: SupabaseClient<Database>,
+  applicationIds: string[]
+): Promise<Array<{ round_id: string; result: string }>> {
+  const out: Array<{ round_id: string; result: string }> = [];
+  for (const ids of chunk(applicationIds, 150)) {
+    const { data } = await fetchAllRows((from, to) =>
+      supabase
+        .from("round_results_history")
+        .select("id, round_id, result")
+        .in("application_id", ids)
+        .in("result", ["CLEARED", "FINALLY_SELECTED"])
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    out.push(...data);
+  }
+  return out;
+}
+
 export async function getRecruitmentDashboardStats(
   batchId: string
 ): Promise<RecruitmentDashboardStats> {
@@ -1558,13 +1717,9 @@ export async function getRecruitmentDashboardStats(
   const roundCounts = new Map<string, { clearedCount: number; selectedCount: number }>();
 
   if (allAppIds.length > 0) {
-    const { data: hist } = await supabase
-      .from("round_results_history")
-      .select("round_id, result")
-      .in("application_id", allAppIds)
-      .in("result", ["CLEARED", "FINALLY_SELECTED"]);
+    const hist = await fetchRoundOutcomeHistory(supabase, allAppIds);
 
-    for (const h of hist ?? []) {
+    for (const h of hist) {
       const name = roundNameById.get(h.round_id) ?? "Round";
       const entry = roundCounts.get(name) ?? { clearedCount: 0, selectedCount: 0 };
       if (h.result === "CLEARED") entry.clearedCount += 1;
@@ -1739,13 +1894,9 @@ async function fetchRecruitmentDashboardOverviewWithClient(
 
   const roundCounts = new Map<string, { clearedCount: number; selectedCount: number }>();
   if (allAppIds.length > 0) {
-    const { data: hist } = await supabase
-      .from("round_results_history")
-      .select("round_id, result")
-      .in("application_id", allAppIds)
-      .in("result", ["CLEARED", "FINALLY_SELECTED"]);
+    const hist = await fetchRoundOutcomeHistory(supabase, allAppIds);
 
-    for (const h of hist ?? []) {
+    for (const h of hist) {
       const name = roundNameById.get(h.round_id) ?? "Round";
       const entry = roundCounts.get(name) ?? { clearedCount: 0, selectedCount: 0 };
       if (h.result === "CLEARED") entry.clearedCount += 1;
@@ -1830,7 +1981,8 @@ export async function listCompanyRoundSheet(
 ): Promise<CompanyRoundSheetRow[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows((from, to) =>
+    supabase
     .from("drive_applications")
     .select(
       `
@@ -1864,9 +2016,12 @@ export async function listCompanyRoundSheet(
     `
     )
     .eq("recruitment_drives.batch_id", batchId)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: true })
+    .range(from, to)
+  );
 
-  if (error || !data) {
+  if (error) {
     return [];
   }
 

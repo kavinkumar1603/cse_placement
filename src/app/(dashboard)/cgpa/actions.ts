@@ -1,5 +1,6 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/permissions";
 import { semesterRecordSchema, type SemesterRecordInput } from "@/lib/validations/academic";
@@ -51,7 +52,7 @@ export async function updateSemesterRecordAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to save CGPA record.",
+      error: toPublicErrorMessage(err, "Failed to save CGPA record."),
     };
   }
 }

@@ -1,20 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import {
-  DOMAIN_MATCH_MODES,
-  PLACEMENT_STATUSES,
-  SECTIONS,
   type DomainMatchMode,
   type PlacementStatus,
   type Section,
 } from "@/constants";
 import { requireStaff } from "@/lib/permissions";
-import type {
-  DomainInput,
-  StudentDomainsUpdateInput,
+import {
+  domainFilterSchema,
+  type DomainInput,
+  type StudentDomainsUpdateInput,
 } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import {
@@ -67,17 +64,6 @@ export async function updateStudentDomainsAction(
   revalidatePath("/dashboard");
   return { success: true, data: { domains } };
 }
-
-const domainFilterSchema = z.object({
-  domainIds: z.array(z.string().uuid()).max(50).optional(),
-  matchMode: z.enum(DOMAIN_MATCH_MODES).optional(),
-  section: z.union([z.enum(SECTIONS), z.literal("ALL")]).optional(),
-  minCgpa: z.number().min(0).max(10).optional(),
-  maxArrears: z.number().int().min(0).max(50).optional(),
-  skills: z.array(z.string().max(60)).max(30).optional(),
-  statuses: z.array(z.enum(PLACEMENT_STATUSES)).max(10).optional(),
-  search: z.string().max(100).optional(),
-});
 
 export async function filterStudentsByDomainAction(filters: {
   domainIds?: string[];

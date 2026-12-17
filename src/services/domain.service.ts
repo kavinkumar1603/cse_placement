@@ -13,6 +13,7 @@ import {
   type DomainInput,
   type StudentDomainsUpdateInput,
 } from "@/lib/validations/recruitment";
+import { toPublicDbError } from "@/lib/errors";
 
 export interface DomainItem {
   id: string;
@@ -190,7 +191,7 @@ export async function createDomain(
     if (error?.code === "23505") {
       return { success: false, error: "A domain with this name already exists." };
     }
-    return { success: false, error: error?.message ?? "Failed to create domain." };
+    return { success: false, error: toPublicDbError(error, "Failed to create domain.") };
   }
 
   await supabase.from("audit_logs").insert({
@@ -379,7 +380,7 @@ export async function updateStudentDomains(
     .eq("student_id", studentId);
 
   if (delError) {
-    return { success: false, error: delError.message };
+    return { success: false, error: toPublicDbError(delError, "Unable to save changes. Please try again.") };
   }
 
   if (domainIds.length > 0) {
@@ -392,7 +393,7 @@ export async function updateStudentDomains(
       }))
     );
     if (insError) {
-      return { success: false, error: insError.message };
+      return { success: false, error: toPublicDbError(insError, "Unable to save changes. Please try again.") };
     }
   }
 
@@ -405,7 +406,7 @@ export async function updateStudentDomains(
       .update({ skills: cleanedSkills })
       .eq("id", studentId);
     if (skillErr) {
-      return { success: false, error: skillErr.message };
+      return { success: false, error: toPublicDbError(skillErr, "Unable to save changes. Please try again.") };
     }
   }
 

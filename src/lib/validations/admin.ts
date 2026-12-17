@@ -13,7 +13,7 @@ export const createStaffSchema = z.object({
   email: z.string().trim().email("Enter a valid email address"),
   password: z
     .string()
-    .min(6, "Password must be at least 6 characters")
+    .min(8, "Password must be at least 8 characters")
     .max(72, "Password must be 72 characters or less"),
   role: z.enum(["coordinator", "admin"]),
 });

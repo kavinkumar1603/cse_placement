@@ -1,9 +1,11 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
+import { isUuid } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import {
   createCompany,
@@ -38,7 +40,7 @@ export async function createCompanyAction(input: CompanyInput): Promise<ActionRe
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create company.",
+      error: toPublicErrorMessage(err, "Failed to create company."),
     };
   }
 }
@@ -48,7 +50,7 @@ export async function updateCompanyAction(
   input: CompanyInput
 ): Promise<ActionResult> {
   const staff = await requireStaff();
-  if (!companyId) {
+  if (!isUuid(companyId)) {
     return { success: false, error: "Invalid company identifier." };
   }
 
@@ -70,7 +72,7 @@ export async function updateCompanyAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update company.",
+      error: toPublicErrorMessage(err, "Failed to update company."),
     };
   }
 }
@@ -79,7 +81,7 @@ export async function getCompanyStudentsAction(
   companyId: string
 ): Promise<ActionResult<CompanyOfferStudentRow[]>> {
   await requireStaff();
-  if (!companyId) {
+  if (!isUuid(companyId)) {
     return { success: false, error: "Invalid company identifier." };
   }
 

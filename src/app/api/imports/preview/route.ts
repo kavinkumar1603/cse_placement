@@ -4,6 +4,7 @@ import {
   MAX_EXCEL_FILE_SIZE_BYTES,
   type ImportableSheetType,
 } from "@/lib/excel/sheet-config";
+import { toPublicErrorMessage } from "@/lib/errors";
 import { requireStaffApi } from "@/lib/permissions";
 import { hasZipMagicBytes, verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
@@ -100,10 +101,10 @@ export async function POST(request: Request) {
   } catch (err) {
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Unable to parse the Excel workbook.",
+        error: toPublicErrorMessage(
+          err,
+          "Unable to parse the Excel workbook. Please check that it is a valid .xlsx file."
+        ),
       },
       { status: 400 }
     );

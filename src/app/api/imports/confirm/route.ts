@@ -1,25 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaffApi } from "@/lib/permissions";
+import { confirmImportSchema } from "@/lib/validations/import";
 import { verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
 import { confirmImport, type ConfirmImportPayload } from "@/services/import.service";
-
-const confirmSchema = z.object({
-  fileName: z.string().trim().min(1),
-  cgpaSemester: z.number().int().min(1).max(8),
-  conflictStrategy: z.enum(["overwrite", "keep_existing"]).default("overwrite"),
-  statusResolutions: z.record(z.string(), z.enum(["overwrite", "keep_existing"])).optional(),
-  parsedData: z.object({
-    nonPlacedRows: z.array(z.record(z.string(), z.unknown())),
-    notInterestedRows: z.array(z.record(z.string(), z.unknown())),
-    placedRows: z.array(z.record(z.string(), z.unknown())),
-    cgpaRows: z.array(z.record(z.string(), z.unknown())),
-  }),
-  errors: z.array(z.record(z.string(), z.unknown())),
-});
 
 export const maxDuration = 60;
 
@@ -46,10 +32,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const parsed = confirmSchema.safeParse(jsonBody);
+  const parsed = confirmImportSchema.safeParse(jsonBody);
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.length ? ` (${issue.path.join(".")})` : "";
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid import confirmation payload." },
+      {
+        error: issue
+          ? `Invalid import data${where}: ${issue.message}`
+          : "Invalid import confirmation payload.",
+      },
       { status: 400 }
     );
   }
@@ -57,7 +49,7 @@ export async function POST(request: Request) {
   try {
     const result = await confirmImport(
       activeBatch.id,
-      parsed.data as unknown as ConfirmImportPayload,
+      parsed.data satisfies ConfirmImportPayload,
       auth.staff.userId,
       auth.staff.profile.full_name
     );

@@ -1,5 +1,6 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin } from "@/lib/permissions";
@@ -66,7 +67,7 @@ export async function createStaffAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create user.",
+      error: toPublicErrorMessage(err, "Failed to create user."),
     };
   }
 }
@@ -91,7 +92,7 @@ export async function inviteStaffAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to invite staff.",
+      error: toPublicErrorMessage(err, "Failed to invite staff."),
     };
   }
 }
@@ -114,7 +115,7 @@ export async function toggleStaffActiveAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update staff status.",
+      error: toPublicErrorMessage(err, "Failed to update staff status."),
     };
   }
 }
@@ -137,7 +138,7 @@ export async function changeStaffRoleAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update role.",
+      error: toPublicErrorMessage(err, "Failed to update role."),
     };
   }
 }
@@ -162,7 +163,7 @@ export async function createBatchAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create batch.",
+      error: toPublicErrorMessage(err, "Failed to create batch."),
     };
   }
 }
@@ -184,7 +185,7 @@ export async function setActiveBatchAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to activate batch.",
+      error: toPublicErrorMessage(err, "Failed to activate batch."),
     };
   }
 }

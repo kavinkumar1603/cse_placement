@@ -1,9 +1,11 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
 import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
+import { isUuid } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import {
   createOffer,
@@ -71,7 +73,7 @@ export async function createOfferAction(input: OfferFormInput): Promise<OfferAct
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create offer.",
+      error: toPublicErrorMessage(err, "Failed to create offer."),
     };
   }
 }
@@ -81,7 +83,7 @@ export async function updateOfferAction(
   input: OfferFormInput
 ): Promise<OfferActionResult> {
   const staff = await requireStaff();
-  if (!offerId) {
+  if (!isUuid(offerId)) {
     return { success: false, error: "Invalid offer ID." };
   }
 
@@ -105,14 +107,14 @@ export async function updateOfferAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update offer.",
+      error: toPublicErrorMessage(err, "Failed to update offer."),
     };
   }
 }
 
 export async function deleteOfferAction(offerId: string): Promise<OfferActionResult> {
   const admin = await requireAdmin();
-  if (!offerId) {
+  if (!isUuid(offerId)) {
     return { success: false, error: "Invalid offer ID." };
   }
 
@@ -123,7 +125,7 @@ export async function deleteOfferAction(offerId: string): Promise<OfferActionRes
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to delete offer.",
+      error: toPublicErrorMessage(err, "Failed to delete offer."),
     };
   }
 }

@@ -318,7 +318,7 @@ export async function generateDriveReportWorkbook(
   ];
 
   detailsRows.forEach(([k, v]) => {
-    const row = sheet3.addRow([k, v]);
+    const row = sheet3.addRow(sanitizeExcelRow([k, v]));
     row.getCell(1).font = { bold: true };
     row.eachCell((cell) => {
       cell.border = THIN_BORDER;

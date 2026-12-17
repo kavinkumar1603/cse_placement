@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DOMAIN_MATCH_MODES, PLACEMENT_STATUSES, SECTIONS } from "@/constants";
 import { requireStaffApi } from "@/lib/permissions";
+import { verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
 import {
   buildDriveReportPreview,
@@ -10,14 +11,14 @@ import {
 
 const requestSchema = z.object({
   driveId: z.string().uuid(),
-  domainIds: z.array(z.string().uuid()).default([]),
+  domainIds: z.array(z.string().uuid()).max(50).default([]),
   matchMode: z.enum(DOMAIN_MATCH_MODES).default("ANY"),
   section: z.union([z.enum(SECTIONS), z.literal("ALL")]).optional().default("ALL"),
   minCgpa: z.number().min(0).max(10).optional(),
-  maxArrears: z.number().int().min(0).optional(),
-  skills: z.array(z.string()).optional(),
-  statuses: z.array(z.enum(PLACEMENT_STATUSES)).optional(),
-  selectedStudentIds: z.array(z.string().uuid()).optional(),
+  maxArrears: z.number().int().min(0).max(50).optional(),
+  skills: z.array(z.string().trim().max(60)).max(30).optional(),
+  statuses: z.array(z.enum(PLACEMENT_STATUSES)).max(10).optional(),
+  selectedStudentIds: z.array(z.string().uuid()).max(2000).optional(),
   includeContacts: z
     .object({
       officialEmail: z.boolean().default(false),
@@ -31,6 +32,10 @@ const requestSchema = z.object({
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ error: "Forbidden origin." }, { status: 403 });
+  }
+
   const auth = await requireStaffApi();
   if (auth.errorResponse) return auth.errorResponse;
 

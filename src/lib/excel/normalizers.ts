@@ -49,6 +49,20 @@ export function normalizeMobile(value: unknown): { value: string | null; valid: 
   return { value: null, valid: false };
 }
 
+/**
+ * True only for dates that exist on the calendar (rejects e.g. 31 Feb or
+ * 30 Feb), so invalid dates never reach Postgres and abort a whole import.
+ */
+function isRealCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 export function normalizeDate(value: unknown): { value: string | null; valid: boolean } {
   if (value === null || value === undefined || value === "") {
     return { value: null, valid: true };
@@ -85,7 +99,7 @@ export function normalizeDate(value: unknown): { value: string | null; valid: bo
     const month = Number.parseInt(dmy[2], 10);
     let year = Number.parseInt(dmy[3], 10);
     if (year < 100) year += 2000;
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+    if (isRealCalendarDate(year, month, day)) {
       return {
         value: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
         valid: true,
@@ -100,7 +114,7 @@ export function normalizeDate(value: unknown): { value: string | null; valid: bo
     const year = Number.parseInt(ymd[1], 10);
     const month = Number.parseInt(ymd[2], 10);
     const day = Number.parseInt(ymd[3], 10);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+    if (isRealCalendarDate(year, month, day)) {
       return {
         value: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
         valid: true,

@@ -1,5 +1,7 @@
 import type { PlacementStatus, Section } from "@/constants";
+import { chunk } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
+import { UserFacingError } from "@/lib/errors";
 import {
   statusChangeSchema,
   studentFormSchema,
@@ -383,9 +385,9 @@ export async function createStudent(
 
   if (error) {
     if (error.code === "23505") {
-      throw new Error(mapUniqueConstraintError(error.message));
+      throw new UserFacingError(mapUniqueConstraintError(error.message));
     }
-    throw new Error("Unable to create student record.");
+    throw new UserFacingError("Unable to create student record.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -429,9 +431,9 @@ export async function updateStudent(
 
   if (studentError) {
     if (studentError.code === "23505") {
-      throw new Error(mapUniqueConstraintError(studentError.message));
+      throw new UserFacingError(mapUniqueConstraintError(studentError.message));
     }
-    throw new Error("Unable to update student profile.");
+    throw new UserFacingError("Unable to update student profile.");
   }
 
   const { error: academicsError } = await supabase.from("student_academics").upsert(
@@ -452,7 +454,7 @@ export async function updateStudent(
   );
 
   if (academicsError) {
-    throw new Error("Unable to update academic details.");
+    throw new UserFacingError("Unable to update academic details.");
   }
 
   const { error: statusError } = await supabase.from("student_status").upsert(
@@ -466,7 +468,7 @@ export async function updateStudent(
   );
 
   if (statusError) {
-    throw new Error("Unable to update student status.");
+    throw new UserFacingError("Unable to update student status.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -495,7 +497,7 @@ export async function updateStudentStatus(
     .eq("student_id", parsed.studentId);
 
   if (error) {
-    throw new Error("Unable to update placement status.");
+    throw new UserFacingError("Unable to update placement status.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -512,7 +514,7 @@ export async function deleteStudent(studentId: string, actorId: string): Promise
   const { error } = await supabase.from("students").delete().eq("id", studentId);
 
   if (error) {
-    throw new Error("Unable to delete student.");
+    throw new UserFacingError("Unable to delete student.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -529,17 +531,26 @@ export async function deleteStudents(studentIds: string[], actorId: string): Pro
   if (uniqueIds.length === 0) return 0;
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("students")
-    .delete()
-    .in("id", uniqueIds)
-    .select("id");
+  let deletedCount = 0;
+  // Delete in chunks: hundreds of UUIDs in a single `in.(...)` filter can
+  // exceed gateway URL length limits.
+  for (const ids of chunk(uniqueIds, 100)) {
+    const { data, error } = await supabase
+      .from("students")
+      .delete()
+      .in("id", ids)
+      .select("id");
 
-  if (error) {
-    throw new Error("Unable to delete selected students.");
+    if (error) {
+      throw new UserFacingError(
+        deletedCount > 0
+          ? `Deleted ${deletedCount} student(s), then failed. Please refresh and retry the rest.`
+          : "Unable to delete selected students."
+      );
+    }
+    deletedCount += data?.length ?? 0;
   }
 
-  const deletedCount = data?.length ?? 0;
   await supabase.from("audit_logs").insert({
     actor_id: actorId,
     action: "student.bulk_delete",

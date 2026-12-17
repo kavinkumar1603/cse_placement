@@ -391,7 +391,7 @@ export function SettingsView({
                 <Input
                   id="create-password"
                   type={showCreatePassword ? "text" : "password"}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
                   className="pr-10"
                   disabled={isPending}
                   {...createUserForm.register("password")}

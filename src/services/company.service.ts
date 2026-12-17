@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
+import { escapeLikePattern } from "@/lib/security/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
 import type { Database } from "@/types/database";
+import { UserFacingError } from "@/lib/errors";
 
 export interface CompanyStatisticRow {
   companyId: string;
@@ -42,13 +44,22 @@ export interface CompanyOfferStudentRow {
   offerDate: string | null;
 }
 
-function toLpa(amount: number | null, unit: string | null): number | null {
+/**
+ * Converts an offer amount to LPA for package statistics. Monthly stipends
+ * (unit "Stipend/mo") are not annual packages and are excluded; previously a
+ * 25,000/month stipend was counted as a 25,000 LPA "highest package".
+ * Kept in sync with `get_company_statistics` (migration 008).
+ */
+export function toLpa(amount: number | null, unit: string | null): number | null {
   if (amount === null || Number.isNaN(amount)) return null;
-  const normalizedUnit = (unit ?? "LPA").toUpperCase();
-  if (normalizedUnit === "INR" && amount > 1000) {
-    return Number((amount / 100000).toFixed(2));
+  const normalizedUnit = (unit ?? "LPA").trim().toUpperCase();
+  if (normalizedUnit === "INR") {
+    return amount > 1000 ? Number((amount / 100000).toFixed(2)) : Number(amount.toFixed(2));
   }
-  return Number(amount.toFixed(2));
+  if (normalizedUnit === "LPA" || normalizedUnit === "") {
+    return Number(amount.toFixed(2));
+  }
+  return null;
 }
 
 async function fetchCompanyStatisticsWithClient(
@@ -276,12 +287,12 @@ export async function createCompany(
   const { data: existing } = await supabase
     .from("companies")
     .select("id")
-    .ilike("name", parsed.name)
+    .ilike("name", escapeLikePattern(parsed.name))
     .limit(1)
     .maybeSingle();
 
   if (existing) {
-    throw new Error("A company with this name already exists.");
+    throw new UserFacingError("A company with this name already exists.");
   }
 
   const { data, error } = await supabase
@@ -295,7 +306,7 @@ export async function createCompany(
     .single();
 
   if (error || !data) {
-    throw new Error("Unable to create company.");
+    throw new UserFacingError("Unable to create company.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -320,13 +331,13 @@ export async function updateCompany(
   const { data: existing } = await supabase
     .from("companies")
     .select("id")
-    .ilike("name", parsed.name)
+    .ilike("name", escapeLikePattern(parsed.name))
     .neq("id", companyId)
     .limit(1)
     .maybeSingle();
 
   if (existing) {
-    throw new Error("Another company with this name already exists.");
+    throw new UserFacingError("Another company with this name already exists.");
   }
 
   const { data, error } = await supabase
@@ -341,7 +352,7 @@ export async function updateCompany(
     .single();
 
   if (error || !data) {
-    throw new Error("Unable to update company.");
+    throw new UserFacingError("Unable to update company.");
   }
 
   await supabase.from("audit_logs").insert({

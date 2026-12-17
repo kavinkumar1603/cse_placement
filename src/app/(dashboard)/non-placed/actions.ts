@@ -1,5 +1,6 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin, requireStaff } from "@/lib/permissions";
@@ -9,6 +10,7 @@ import {
   type StatusChangeInput,
   type StudentFormInput,
 } from "@/lib/validations/student";
+import { isUuid, uuidSchema } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import {
   getStudentRecruitmentHistory,
@@ -52,7 +54,7 @@ export async function getStudentDetailAction(
   studentId: string
 ): Promise<StudentActionResult<StudentDetail>> {
   await requireStaff();
-  if (!studentId) {
+  if (!isUuid(studentId)) {
     return { success: false, error: "Invalid student ID." };
   }
   const detail = await getStudentById(studentId);
@@ -69,7 +71,7 @@ export async function getStudentFullProfileAction(studentId: string): Promise<
   }>
 > {
   await requireStaff();
-  if (!studentId) {
+  if (!isUuid(studentId)) {
     return { success: false, error: "Invalid student ID." };
   }
   const [detail, recruitmentHistory] = await Promise.all([
@@ -106,7 +108,7 @@ export async function createStudentAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to create student.",
+      error: toPublicErrorMessage(err, "Failed to create student."),
     };
   }
 }
@@ -116,7 +118,7 @@ export async function updateStudentAction(
   input: StudentFormInput
 ): Promise<StudentActionResult> {
   const staff = await requireStaff();
-  if (!studentId) {
+  if (!isUuid(studentId)) {
     return { success: false, error: "Invalid student ID." };
   }
 
@@ -135,7 +137,7 @@ export async function updateStudentAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to update student.",
+      error: toPublicErrorMessage(err, "Failed to update student."),
     };
   }
 }
@@ -159,7 +161,7 @@ export async function changeStudentStatusAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to change student status.",
+      error: toPublicErrorMessage(err, "Failed to change student status."),
     };
   }
 }
@@ -168,7 +170,7 @@ export async function deleteStudentAction(
   studentId: string
 ): Promise<StudentActionResult> {
   const admin = await requireAdmin();
-  if (!studentId) {
+  if (!isUuid(studentId)) {
     return { success: false, error: "Invalid student ID." };
   }
 
@@ -179,7 +181,7 @@ export async function deleteStudentAction(
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to delete student.",
+      error: toPublicErrorMessage(err, "Failed to delete student."),
     };
   }
 }
@@ -188,18 +190,19 @@ export async function deleteStudentsAction(
   studentIds: string[]
 ): Promise<StudentActionResult<{ deletedCount: number }>> {
   const admin = await requireAdmin();
-  if (!Array.isArray(studentIds) || studentIds.length === 0) {
-    return { success: false, error: "Select at least one student." };
+  const parsedIds = uuidSchema.array().min(1).max(1000).safeParse(studentIds);
+  if (!parsedIds.success) {
+    return { success: false, error: "Select between 1 and 1000 valid students." };
   }
 
   try {
-    const deletedCount = await deleteStudents(studentIds, admin.userId);
+    const deletedCount = await deleteStudents(parsedIds.data, admin.userId);
     revalidateStudentRoutes();
     return { success: true, data: { deletedCount } };
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Failed to delete selected students.",
+      error: toPublicErrorMessage(err, "Failed to delete selected students."),
     };
   }
 }

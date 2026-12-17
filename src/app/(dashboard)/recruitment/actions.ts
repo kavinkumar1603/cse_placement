@@ -1,18 +1,23 @@
 "use server";
 
+import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
 import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
-import type {
-  AddDriveApplicantsInput,
-  ImportDriveStudentsInput,
-  RecruitmentDriveInput,
-  RecruitmentRoundInput,
-  RemoveDriveApplicantsInput,
-  RoundResultSnapshot,
-  RoundResultUpdateInput,
-  UndoRoundUpdateInput,
+import { companySchema } from "@/lib/validations/company";
+import {
+  domainFilterSchema,
+  isUuid,
+  reorderRoundsSchema,
+  type AddDriveApplicantsInput,
+  type ImportDriveStudentsInput,
+  type RecruitmentDriveInput,
+  type RecruitmentRoundInput,
+  type RemoveDriveApplicantsInput,
+  type RoundResultSnapshot,
+  type RoundResultUpdateInput,
+  type UndoRoundUpdateInput,
 } from "@/lib/validations/recruitment";
 import { getActiveBatch } from "@/services/batch.service";
 import { createCompany } from "@/services/company.service";
@@ -45,15 +50,19 @@ export async function createCompanyForRecruitmentAction(input: {
   website?: string;
 }): Promise<ActionResult<{ id: string; name: string }>> {
   const staff = await requireStaff();
+  const parsed = companySchema.safeParse({
+    name: input?.name,
+    industry: input?.industry ?? "",
+    website: input?.website ?? "",
+  });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid company details.",
+    };
+  }
   try {
-    const company = await createCompany(
-      {
-        name: input.name,
-        industry: input.industry ?? "",
-        website: input.website ?? "",
-      },
-      staff.userId
-    );
+    const company = await createCompany(parsed.data, staff.userId);
     revalidatePlacementCaches([CACHE_TAGS.recruitment, CACHE_TAGS.statistics, CACHE_TAGS.dashboard]);
     revalidatePath("/recruitment");
     revalidatePath("/statistics");
@@ -62,7 +71,7 @@ export async function createCompanyForRecruitmentAction(input: {
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unable to create company.",
+      error: toPublicErrorMessage(err, "Unable to create company."),
     };
   }
 }
@@ -91,6 +100,9 @@ export async function updateDriveAction(
   input: RecruitmentDriveInput
 ): Promise<ActionResult> {
   const staff = await requireStaff();
+  if (!isUuid(driveId)) {
+    return { success: false, error: "Invalid recruitment drive." };
+  }
   const result = await updateRecruitmentDrive(driveId, input, staff.userId);
   if (!result.success) {
     return { success: false, error: result.error };
@@ -107,6 +119,9 @@ export async function addRoundAction(
   input: RecruitmentRoundInput
 ): Promise<ActionResult> {
   await requireStaff();
+  if (!isUuid(driveId)) {
+    return { success: false, error: "Invalid recruitment drive." };
+  }
   const result = await addRecruitmentRound(driveId, input);
   if (!result.success) {
     return { success: false, error: result.error };
@@ -121,6 +136,9 @@ export async function updateRoundAction(
   input: RecruitmentRoundInput
 ): Promise<ActionResult> {
   await requireStaff();
+  if (!isUuid(driveId) || !isUuid(roundId)) {
+    return { success: false, error: "Invalid recruitment round." };
+  }
   const result = await updateRecruitmentRound(roundId, input);
   if (!result.success) {
     return { success: false, error: result.error };
@@ -134,6 +152,9 @@ export async function deleteRoundAction(
   roundId: string
 ): Promise<ActionResult> {
   await requireStaff();
+  if (!isUuid(driveId) || !isUuid(roundId)) {
+    return { success: false, error: "Invalid recruitment round." };
+  }
   const result = await deleteRecruitmentRound(roundId);
   if (!result.success) {
     return { success: false, error: result.error };
@@ -147,7 +168,11 @@ export async function reorderRoundsAction(
   roundIds: string[]
 ): Promise<ActionResult> {
   await requireStaff();
-  const result = await reorderRecruitmentRounds(driveId, roundIds);
+  const parsed = reorderRoundsSchema.safeParse({ driveId, roundIds });
+  if (!parsed.success) {
+    return { success: false, error: "Invalid round order." };
+  }
+  const result = await reorderRecruitmentRounds(parsed.data.driveId, parsed.data.roundIds);
   if (!result.success) {
     return { success: false, error: result.error };
   }
@@ -324,11 +349,15 @@ export async function findEligibleStudentsForDriveAction(filters: {
   search?: string;
 }): Promise<ActionResult<StudentDomainRow[]>> {
   await requireStaff();
+  const parsed = domainFilterSchema.safeParse(filters);
+  if (!parsed.success) {
+    return { success: false, error: "Invalid eligibility filters." };
+  }
   const activeBatch = await getActiveBatch();
   if (!activeBatch) {
     return { success: false, error: "No active batch configured." };
   }
-  const rows = await listStudentsWithDomains(activeBatch.id, filters);
+  const rows = await listStudentsWithDomains(activeBatch.id, parsed.data);
   return { success: true, data: rows };
 }
 
@@ -336,6 +365,9 @@ export async function getStudentRecruitmentHistoryAction(
   studentId: string
 ): Promise<ActionResult<StudentRecruitmentHistorySummary>> {
   await requireStaff();
+  if (!isUuid(studentId)) {
+    return { success: false, error: "Invalid student ID." };
+  }
   const summary = await getStudentRecruitmentHistory(studentId);
   return { success: true, data: summary };
 }

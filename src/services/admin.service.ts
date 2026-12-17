@@ -1,3 +1,4 @@
+import { UserFacingError } from "@/lib/errors";
 import { invalidateStaffProfileCache } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -30,39 +31,47 @@ export async function inviteStaffUser(
 ): Promise<void> {
   const parsed = inviteStaffSchema.parse(input);
   const supabase = await createClient();
+  const normalizedEmail = parsed.email.toLowerCase();
 
+  // Emails are stored lower-cased, so an exact match is both correct and safe
+  // (`ilike` would treat `_` / `%` in an address as wildcards).
   const { data: existingProfile } = await supabase
     .from("profiles")
     .select("id")
-    .ilike("email", parsed.email)
+    .eq("email", normalizedEmail)
     .maybeSingle();
 
   if (existingProfile) {
-    throw new Error("A staff account with this email already exists.");
+    throw new UserFacingError("A staff account with this email already exists.");
   }
 
   const adminClient = createAdminClient();
   const { data: invited, error: inviteError } =
-    await adminClient.auth.admin.inviteUserByEmail(parsed.email, {
+    await adminClient.auth.admin.inviteUserByEmail(normalizedEmail, {
       data: { full_name: parsed.fullName },
     });
 
   if (inviteError || !invited.user) {
-    throw new Error(
+    throw new UserFacingError(
       inviteError?.message ?? "Unable to send Supabase Auth invitation."
     );
   }
 
-  const { error: profileError } = await supabase.from("profiles").insert({
-    id: invited.user.id,
-    full_name: parsed.fullName,
-    email: parsed.email.toLowerCase(),
-    role: parsed.role,
-    is_active: true,
-  });
+  const { error: profileError } = await adminClient.from("profiles").upsert(
+    {
+      id: invited.user.id,
+      full_name: parsed.fullName,
+      email: normalizedEmail,
+      role: parsed.role,
+      is_active: true,
+    },
+    { onConflict: "id" }
+  );
 
   if (profileError) {
-    throw new Error("User invited, but failed to create staff profile.");
+    // Roll back the auth user so the invite can be retried cleanly.
+    await adminClient.auth.admin.deleteUser(invited.user.id).catch(() => undefined);
+    throw new UserFacingError("Unable to create the staff profile. Please try again.");
   }
 
   invalidateStaffProfileCache(invited.user.id);
@@ -72,7 +81,7 @@ export async function inviteStaffUser(
     action: "staff.invite",
     entity_type: "profiles",
     entity_id: invited.user.id,
-    details: { email: parsed.email.toLowerCase(), role: parsed.role },
+    details: { email: normalizedEmail, role: parsed.role },
   });
 }
 
@@ -87,11 +96,11 @@ export async function createStaffUser(
   const { data: existingProfile } = await supabase
     .from("profiles")
     .select("id")
-    .ilike("email", normalizedEmail)
+    .eq("email", normalizedEmail)
     .maybeSingle();
 
   if (existingProfile) {
-    throw new Error("A staff account with this email already exists.");
+    throw new UserFacingError("A staff account with this email already exists.");
   }
 
   const adminClient = createAdminClient();
@@ -104,7 +113,7 @@ export async function createStaffUser(
     });
 
   if (createError || !created.user) {
-    throw new Error(
+    throw new UserFacingError(
       createError?.message ?? "Unable to create Supabase Auth user."
     );
   }
@@ -122,7 +131,7 @@ export async function createStaffUser(
 
   if (profileError) {
     await adminClient.auth.admin.deleteUser(created.user.id).catch(() => undefined);
-    throw new Error("User created in Auth, but failed to create staff profile.");
+    throw new UserFacingError("User created in Auth, but failed to create staff profile.");
   }
 
   invalidateStaffProfileCache(created.user.id);
@@ -142,7 +151,7 @@ export async function setStaffActive(
   actorId: string
 ): Promise<void> {
   if (staffId === actorId && !isActive) {
-    throw new Error("You cannot deactivate your own admin account.");
+    throw new UserFacingError("You cannot deactivate your own admin account.");
   }
 
   const supabase = await createClient();
@@ -152,7 +161,7 @@ export async function setStaffActive(
     .eq("id", staffId);
 
   if (error) {
-    throw new Error("Unable to update staff status.");
+    throw new UserFacingError("Unable to update staff status.");
   }
 
   invalidateStaffProfileCache(staffId);
@@ -172,7 +181,7 @@ export async function changeStaffRole(
   actorId: string
 ): Promise<void> {
   if (staffId === actorId && role !== "admin") {
-    throw new Error("You cannot remove your own admin access.");
+    throw new UserFacingError("You cannot remove your own admin access.");
   }
 
   const supabase = await createClient();
@@ -182,7 +191,7 @@ export async function changeStaffRole(
     .eq("id", staffId);
 
   if (error) {
-    throw new Error("Unable to update staff role.");
+    throw new UserFacingError("Unable to update staff role.");
   }
 
   invalidateStaffProfileCache(staffId);
@@ -218,7 +227,7 @@ export async function createBatch(batchYear: number, actorId: string): Promise<v
     .maybeSingle();
 
   if (existing) {
-    throw new Error(`Batch ${batchYear} already exists.`);
+    throw new UserFacingError(`Batch ${batchYear} already exists.`);
   }
 
   const { data, error } = await supabase
@@ -228,7 +237,7 @@ export async function createBatch(batchYear: number, actorId: string): Promise<v
     .single();
 
   if (error || !data) {
-    throw new Error("Unable to create batch.");
+    throw new UserFacingError("Unable to create batch.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -254,7 +263,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
   }
 
   if (!isMissingRpcError(rpcError)) {
-    throw new Error("Unable to activate selected batch.");
+    throw new UserFacingError("Unable to activate selected batch.");
   }
 
   const { error: clearError } = await supabase
@@ -263,7 +272,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
     .eq("is_active", true);
 
   if (clearError) {
-    throw new Error("Unable to switch active batch.");
+    throw new UserFacingError("Unable to switch active batch.");
   }
 
   const { error: setError } = await supabase
@@ -272,7 +281,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
     .eq("id", batchId);
 
   if (setError) {
-    throw new Error("Unable to activate selected batch.");
+    throw new UserFacingError("Unable to activate selected batch.");
   }
 
   invalidateActiveBatchCache();

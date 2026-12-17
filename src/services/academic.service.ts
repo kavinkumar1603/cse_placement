@@ -2,6 +2,7 @@ import type { Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingRpcError } from "@/lib/supabase/rpc";
 import { semesterRecordSchema, type SemesterRecordInput } from "@/lib/validations/academic";
+import { UserFacingError } from "@/lib/errors";
 
 export interface CgpaStudentRow {
   studentId: string;
@@ -149,7 +150,7 @@ export async function upsertSemesterRecord(
   }
 
   if (!isMissingRpcError(rpcError)) {
-    throw new Error("Unable to save semester academic record.");
+    throw new UserFacingError("Unable to save semester academic record.");
   }
 
   const { error: recError } = await supabase.from("academic_records").upsert(
@@ -165,7 +166,7 @@ export async function upsertSemesterRecord(
   );
 
   if (recError) {
-    throw new Error("Unable to save semester academic record.");
+    throw new UserFacingError("Unable to save semester academic record.");
   }
 
   // Only update latest snapshot on student_academics if this semester is >= current cgpa_semester

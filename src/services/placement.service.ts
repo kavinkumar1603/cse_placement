@@ -1,6 +1,8 @@
 import type { Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
+import { escapeLikePattern } from "@/lib/security/sanitize";
 import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
+import { UserFacingError } from "@/lib/errors";
 
 export interface PlacedOfferItem {
   offerId: string;
@@ -57,7 +59,7 @@ async function resolveCompanyId(
   const { data: existing } = await supabase
     .from("companies")
     .select("id")
-    .ilike("name", trimmed)
+    .ilike("name", escapeLikePattern(trimmed))
     .limit(1)
     .maybeSingle();
 
@@ -72,7 +74,7 @@ async function resolveCompanyId(
     .single();
 
   if (error || !created) {
-    throw new Error("Unable to create company.");
+    throw new UserFacingError("Unable to create company.");
   }
 
   return created.id;
@@ -185,7 +187,7 @@ export async function createOffer(
     (o) => (o.role_title ?? "Full Time").toLowerCase() === parsed.offerType.toLowerCase()
   );
   if (duplicate) {
-    throw new Error("An offer for this student, company, and offer type already exists.");
+    throw new UserFacingError("An offer for this student, company, and offer type already exists.");
   }
 
   const { count: priorOfferCount } = await supabase
@@ -217,7 +219,7 @@ export async function createOffer(
     .single();
 
   if (offerError || !offer) {
-    throw new Error("Unable to create placement offer.");
+    throw new UserFacingError("Unable to create placement offer.");
   }
 
   const hasInternship =
@@ -268,13 +270,31 @@ export async function updateOffer(
 ): Promise<void> {
   const parsed = offerFormSchema.parse(input);
   const supabase = await createClient();
+
+  // The offer's owner is authoritative: never trust the client-supplied
+  // studentId, otherwise the duplicate check and the internship record could
+  // be attributed to a different student than the offer being edited.
+  const { data: currentOffer } = await supabase
+    .from("placement_offers")
+    .select("id, student_id")
+    .eq("id", offerId)
+    .eq("batch_id", batchId)
+    .maybeSingle();
+
+  if (!currentOffer) {
+    throw new UserFacingError("Offer not found in the active batch.");
+  }
+  if (currentOffer.student_id !== parsed.studentId) {
+    throw new UserFacingError("An offer cannot be moved to a different student.");
+  }
+
   const resolvedCompanyId = await resolveCompanyId(parsed.companyId, parsed.newCompanyName);
 
   const { data: existingOffers } = await supabase
     .from("placement_offers")
     .select("id, role_title")
     .eq("batch_id", batchId)
-    .eq("student_id", parsed.studentId)
+    .eq("student_id", currentOffer.student_id)
     .eq("company_id", resolvedCompanyId)
     .neq("id", offerId);
 
@@ -282,7 +302,7 @@ export async function updateOffer(
     (o) => (o.role_title ?? "Full Time").toLowerCase() === parsed.offerType.toLowerCase()
   );
   if (duplicate) {
-    throw new Error("An offer for this student, company, and offer type already exists.");
+    throw new UserFacingError("An offer for this student, company, and offer type already exists.");
   }
 
   const numericAmount =
@@ -303,7 +323,7 @@ export async function updateOffer(
     .eq("id", offerId);
 
   if (updateError) {
-    throw new Error("Unable to update placement offer.");
+    throw new UserFacingError("Unable to update placement offer.");
   }
 
   const hasInternship =
@@ -359,28 +379,53 @@ export async function deleteOffer(offerId: string, actorId: string): Promise<voi
 
   const { data: offer } = await supabase
     .from("placement_offers")
-    .select("id, student_id, batch_id")
+    .select("id, student_id, batch_id, is_primary")
     .eq("id", offerId)
     .maybeSingle();
 
   if (!offer) {
-    throw new Error("Offer not found.");
+    throw new UserFacingError("Offer not found.");
   }
 
-  await supabase.from("internships").delete().eq("offer_id", offerId);
+  // `internships.offer_id` is ON DELETE SET NULL, so capture the linked rows
+  // first, delete the offer, and only then remove them. Deleting internships
+  // first would lose data if the offer delete were rejected.
+  const { data: linkedInternships } = await supabase
+    .from("internships")
+    .select("id")
+    .eq("offer_id", offerId);
 
-  const { error } = await supabase.from("placement_offers").delete().eq("id", offerId);
-  if (error) {
-    throw new Error("Unable to delete placement offer.");
-  }
-
-  const { count: remainingCount } = await supabase
+  const { data: deletedRows, error } = await supabase
     .from("placement_offers")
-    .select("id", { count: "exact", head: true })
-    .eq("batch_id", offer.batch_id)
-    .eq("student_id", offer.student_id);
+    .delete()
+    .eq("id", offerId)
+    .select("id");
+  if (error || !deletedRows || deletedRows.length === 0) {
+    throw new UserFacingError("Unable to delete placement offer.");
+  }
 
-  if ((remainingCount ?? 0) === 0) {
+  const internshipIds = (linkedInternships ?? []).map((i) => i.id);
+  if (internshipIds.length > 0) {
+    await supabase.from("internships").delete().in("id", internshipIds);
+  }
+
+  const { data: remainingOffers } = await supabase
+    .from("placement_offers")
+    .select("id, is_primary")
+    .eq("batch_id", offer.batch_id)
+    .eq("student_id", offer.student_id)
+    .order("created_at", { ascending: true });
+
+  const remaining = remainingOffers ?? [];
+  if (offer.is_primary && remaining.length > 0 && !remaining.some((o) => o.is_primary)) {
+    // Keep exactly one primary offer: promote the earliest remaining one.
+    await supabase
+      .from("placement_offers")
+      .update({ is_primary: true })
+      .eq("id", remaining[0].id);
+  }
+
+  if (remaining.length === 0) {
     await supabase
       .from("student_status")
       .update({

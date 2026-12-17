@@ -13,6 +13,9 @@ export interface LoginActionResult {
 
 const GENERIC_LOGIN_ERROR = "Invalid email or password";
 const LOGIN_RATE_LIMIT_MAX = 8;
+// Per-account ceiling across all IPs, so rotating source addresses cannot be
+// used to brute-force a single staff account.
+const LOGIN_ACCOUNT_RATE_LIMIT_MAX = 20;
 const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
 export async function loginAction(input: LoginInput): Promise<LoginActionResult> {
@@ -22,17 +25,28 @@ export async function loginAction(input: LoginInput): Promise<LoginActionResult>
   }
 
   const hdrs = await headers();
+  // On Vercel `x-real-ip` / `x-forwarded-for` are set by the edge network and
+  // cannot be spoofed by the client.
   const forwardedFor = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const clientIp = forwardedFor || hdrs.get("x-real-ip") || "unknown";
-  const rateKey = `login:${clientIp}:${parsed.data.email.toLowerCase()}`;
+  const clientIp = hdrs.get("x-real-ip") || forwardedFor || "unknown";
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const rateKey = `login:${clientIp}:${normalizedEmail}`;
+  const accountRateKey = `login-account:${normalizedEmail}`;
 
   const rate = checkRateLimit(rateKey, {
     maxAttempts: LOGIN_RATE_LIMIT_MAX,
     windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
   });
-  if (!rate.allowed) {
+  const accountRate = rate.allowed
+    ? checkRateLimit(accountRateKey, {
+        maxAttempts: LOGIN_ACCOUNT_RATE_LIMIT_MAX,
+        windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
+      })
+    : rate;
+  if (!rate.allowed || !accountRate.allowed) {
+    const retryAfterSeconds = Math.max(rate.retryAfterSeconds, accountRate.retryAfterSeconds);
     return {
-      error: `Too many login attempts. Please wait ${Math.ceil(rate.retryAfterSeconds / 60)} minute(s) and try again.`,
+      error: `Too many login attempts. Please wait ${Math.ceil(retryAfterSeconds / 60)} minute(s) and try again.`,
     };
   }
 
@@ -58,6 +72,7 @@ export async function loginAction(input: LoginInput): Promise<LoginActionResult>
   }
 
   resetRateLimit(rateKey);
+  resetRateLimit(accountRateKey);
   redirect("/dashboard");
 }
 

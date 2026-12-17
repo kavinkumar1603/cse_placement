@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { UserFacingError } from "@/lib/errors";
 import {
   matchSheetType,
   MAX_EXCEL_ROWS_PER_SHEET,
@@ -117,14 +118,14 @@ export function readExcelWorkbook(
     }
 
     if (dataRows.length > MAX_EXCEL_ROWS_PER_SHEET) {
-      throw new Error(
+      throw new UserFacingError(
         `Sheet "${sheetName}" exceeds the maximum of ${MAX_EXCEL_ROWS_PER_SHEET} rows.`
       );
     }
 
     totalRows += dataRows.length;
     if (totalRows > MAX_EXCEL_TOTAL_ROWS) {
-      throw new Error(
+      throw new UserFacingError(
         `Workbook exceeds the maximum of ${MAX_EXCEL_TOTAL_ROWS} total rows.`
       );
     }

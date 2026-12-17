@@ -11,6 +11,15 @@ export function sanitizePostgrestSearch(term: string): string {
 }
 
 /**
+ * Escapes SQL LIKE/ILIKE wildcards (`%`, `_`) and the escape character itself
+ * so user-supplied names can be used in `.ilike()` as an exact,
+ * case-insensitive match instead of a pattern (e.g. "A_B" must not match "AXB").
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
  * Neutralizes spreadsheet formula injection (CWE-1236) by prefixing cells
  * beginning with `=`, `+`, `-`, `@`, `\t`, or `\r` with a leading apostrophe.
  */
@@ -45,7 +54,13 @@ export function hasZipMagicBytes(buffer: ArrayBuffer): boolean {
  */
 export function verifySameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) {
+    // Browsers always send Origin on cross-origin POSTs, but fall back to the
+    // Fetch Metadata header so a missing Origin can never be used to bypass
+    // the check from a cross-site browser context.
+    const fetchSite = request.headers.get("sec-fetch-site");
+    return !fetchSite || fetchSite === "same-origin" || fetchSite === "none";
+  }
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   if (!host) return false;
   try {
