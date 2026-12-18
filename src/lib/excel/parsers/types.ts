@@ -74,3 +74,34 @@ export interface SheetParseResult<TRow> {
   validRows: TRow[];
   errors: ImportRowError[];
 }
+
+export type RoundSheetOutcome =
+  | "ELIMINATED"
+  | "FINALLY_SELECTED"
+  | "ATTENDED"
+  | "ABSENT"
+  | "NOT_ATTENDED";
+
+export interface RoundSheetResult {
+  roll_no: string;
+  outcome: RoundSheetOutcome;
+  /** Elimination round (1-based); 0 when not applicable. */
+  round: number;
+}
+
+export interface RoundSheetDrive {
+  /** Column header, trimmed; repeated headers get " (2)", " (3)"… */
+  title: string;
+  results: RoundSheetResult[];
+}
+
+export interface RoundSheetStudent {
+  roll_no: string;
+  name: string;
+  rowNumber: number;
+}
+
+export interface ParsedCompanyRoundSheet {
+  drives: RoundSheetDrive[];
+  students: RoundSheetStudent[];
+}

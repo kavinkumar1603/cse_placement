@@ -10,6 +10,7 @@ import {
 import type { RawSheetData } from "@/lib/excel/read-workbook";
 import { resolveHeaderMap } from "@/lib/excel/sheet-config";
 import { buildRawRecord, getCell, isValidEmail, normalizeEmail } from "./helpers";
+import { semesterFromCgpaHeader } from "./non-placed.parser";
 import type {
   ImportRowError,
   ParsedStudentImportRow,
@@ -20,6 +21,10 @@ export function parseNotInterestedSheet(
   sheet: RawSheetData
 ): SheetParseResult<ParsedStudentImportRow> {
   const headerMap = resolveHeaderMap("NOT_INTERESTED", sheet.headerRowValues);
+  const cgpaSemester = semesterFromCgpaHeader(
+    headerMap.cgpa !== undefined ? sheet.headerRowValues[headerMap.cgpa] : null,
+    4
+  );
   const validRows: ParsedStudentImportRow[] = [];
   const errors: ImportRowError[] = [];
 
@@ -101,7 +106,7 @@ export function parseNotInterestedSheet(
       twelfth_board: null,
       diploma_percent: diploma.value,
       cgpa: cgpa.value,
-      cgpa_semester: cgpa.value !== null ? 4 : null,
+      cgpa_semester: cgpa.value !== null ? cgpaSemester : null,
       history_of_arrear: arrears.value,
       status: "not_interested",
     });

@@ -63,6 +63,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -770,9 +771,9 @@ export function DriveDetailView({
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-3 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="min-w-0 space-y-1">
-                  <Label className="text-xs">Target Round</Label>
+                  <Label>Target Round</Label>
                   <Select value={targetRoundId} onValueChange={(v) => setTargetRoundId(v ?? "")}>
-                    <SelectTrigger className="w-full min-w-0 bg-white">
+                    <SelectTrigger className="w-full min-w-0">
                       <SelectValue className="truncate">
                         {(() => {
                           const r = drive.rounds.find((item) => item.id === targetRoundId);
@@ -791,12 +792,12 @@ export function DriveDetailView({
                 </div>
 
                 <div className="min-w-0 space-y-1">
-                  <Label className="text-xs">Result Status</Label>
+                  <Label>Result Status</Label>
                   <Select
                     value={targetResult}
                     onValueChange={(v) => setTargetResult((v ?? "PENDING") as RoundResult)}
                   >
-                    <SelectTrigger className="w-full min-w-0 bg-white">
+                    <SelectTrigger className="w-full min-w-0">
                       <SelectValue className="truncate">
                         {ROUND_RESULT_META[targetResult].label}
                       </SelectValue>
@@ -812,12 +813,11 @@ export function DriveDetailView({
                 </div>
 
                 <div className="space-y-1 lg:col-span-2">
-                  <Label className="text-xs">Remarks (optional)</Label>
+                  <Label>Remarks (optional)</Label>
                   <Input
                     value={resultRemarks}
                     onChange={(e) => setResultRemarks(e.target.value)}
                     placeholder="Feedback, elimination note, or offer note..."
-                    className="bg-white"
                   />
                 </div>
 
@@ -1024,7 +1024,7 @@ export function DriveDetailView({
             <CardContent className="space-y-4">
               <div className="space-y-3 rounded-xl border bg-[#f8f9fc] p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label className="text-xs font-semibold">Required Domains</Label>
+                  <Label>Required Domains</Label>
                   <Select
                     value={matchMode}
                     onValueChange={(v) => {
@@ -1033,7 +1033,7 @@ export function DriveDetailView({
                       runStudentFilter(filterDomainIds, mode, filterSection, filterStatuses);
                     }}
                   >
-                    <SelectTrigger className="h-8 w-36 bg-white">
+                    <SelectTrigger className="h-8 w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1071,7 +1071,7 @@ export function DriveDetailView({
 
                 <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-5">
                   <div>
-                    <Label className="text-xs">Section</Label>
+                    <Label>Section</Label>
                     <Select
                       value={filterSection}
                       onValueChange={(v) => {
@@ -1080,7 +1080,7 @@ export function DriveDetailView({
                         runStudentFilter(filterDomainIds, matchMode, sec, filterStatuses);
                       }}
                     >
-                      <SelectTrigger className="mt-1 bg-white">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1095,35 +1095,32 @@ export function DriveDetailView({
                   </div>
 
                   <div>
-                    <Label className="text-xs">Min CGPA</Label>
+                    <Label>Min CGPA</Label>
                     <Input
                       type="number"
                       step="0.1"
                       value={filterMinCgpa}
                       onChange={(e) => setFilterMinCgpa(e.target.value)}
                       placeholder="7.0"
-                      className="mt-1 bg-white"
                     />
                   </div>
 
                   <div>
-                    <Label className="text-xs">Max Standing Arrears</Label>
+                    <Label>Max Standing Arrears</Label>
                     <Input
                       type="number"
                       value={filterMaxArrears}
                       onChange={(e) => setFilterMaxArrears(e.target.value)}
                       placeholder="0"
-                      className="mt-1 bg-white"
                     />
                   </div>
 
                   <div>
-                    <Label className="text-xs">Skills (comma-separated)</Label>
+                    <Label>Skills (comma-separated)</Label>
                     <Input
                       value={filterSkills}
                       onChange={(e) => setFilterSkills(e.target.value)}
                       placeholder="React, Java"
-                      className="mt-1 bg-white"
                     />
                   </div>
 
@@ -1317,13 +1314,11 @@ export function DriveDetailView({
                   value={newRoundName}
                   onChange={(e) => setNewRoundName(e.target.value)}
                   placeholder="New round name (e.g. System Design)"
-                  className="bg-white"
                 />
                 <Input
                   value={newRoundDesc}
                   onChange={(e) => setNewRoundDesc(e.target.value)}
                   placeholder="Optional description"
-                  className="bg-white"
                 />
                 <Button
                   onClick={handleAddRound}
@@ -1423,7 +1418,7 @@ export function DriveDetailView({
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 gap-4 rounded-xl border bg-[#f8f9fc] p-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-xs font-semibold">
+                  <Label>
                     Approved Contact Details to Include
                   </Label>
                   <div className="flex flex-wrap gap-4">
@@ -1452,7 +1447,7 @@ export function DriveDetailView({
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-xs font-semibold">Student Export Scope</Label>
+                  <Label>Student Export Scope</Label>
                   <label className="flex cursor-pointer items-center gap-2 text-xs">
                     <Checkbox
                       checked={exportSelectedOnly}
@@ -1583,18 +1578,23 @@ export function DriveDetailView({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Recruitment Round</DialogTitle>
+            <DialogDescription>Rename the round or describe what it assesses.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2">
-            <div className="space-y-1">
-              <Label>Round Name</Label>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-round-name">Round Name *</Label>
               <Input
+                id="edit-round-name"
                 value={editRoundName}
                 onChange={(e) => setEditRoundName(e.target.value)}
+                placeholder="e.g. Technical Interview"
               />
             </div>
-            <div className="space-y-1">
-              <Label>Description</Label>
-              <Input
+            <div className="space-y-2">
+              <Label htmlFor="edit-round-desc">Description (optional)</Label>
+              <Textarea
+                id="edit-round-desc"
+                rows={3}
                 value={editRoundDesc}
                 onChange={(e) => setEditRoundDesc(e.target.value)}
               />
@@ -1620,7 +1620,7 @@ export function DriveDetailView({
           if (!open) setJourneyApp(null);
         }}
       >
-        <DialogContent className="rounded-2xl sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               Recruitment Journey — {journeyApp?.studentName}
@@ -1629,7 +1629,7 @@ export function DriveDetailView({
               {journeyApp?.registerNo} • Complete round-by-round history in {drive.companyName}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-2">
+          <div className="space-y-3">
             {journeyApp?.history.length === 0 ? (
               <p className="text-sm text-muted-foreground">No round updates recorded yet.</p>
             ) : (

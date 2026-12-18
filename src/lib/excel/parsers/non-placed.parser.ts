@@ -16,10 +16,38 @@ import type {
   SheetParseResult,
 } from "./types";
 
+/**
+ * Reads the semester from a CGPA header such as "CGPA upto 5th sem" or
+ * "CGPA upto 6th sem". Falls back to `fallback` when the header has none.
+ */
+export function semesterFromCgpaHeader(header: unknown, fallback: number): number {
+  const match = String(header ?? "").match(/(\d{1,2})\s*(?:st|nd|rd|th)?\s*sem/i);
+  const sem = match ? Number(match[1]) : NaN;
+  return Number.isInteger(sem) && sem >= 1 && sem <= 8 ? sem : fallback;
+}
+
 export function parseNonPlacedSheet(
   sheet: RawSheetData
 ): SheetParseResult<ParsedStudentImportRow> {
-  const headerMap = resolveHeaderMap("NON_PLACED", sheet.headerRowValues);
+  return parseStudentListSheet(sheet, "NON_PLACED");
+}
+
+/** "Japanese training" sheet: same columns as NON_PLACED. */
+export function parseJapaneseTrainingSheet(
+  sheet: RawSheetData
+): SheetParseResult<ParsedStudentImportRow> {
+  return parseStudentListSheet(sheet, "JAPANESE_TRAINING");
+}
+
+function parseStudentListSheet(
+  sheet: RawSheetData,
+  sheetType: "NON_PLACED" | "JAPANESE_TRAINING"
+): SheetParseResult<ParsedStudentImportRow> {
+  const headerMap = resolveHeaderMap(sheetType, sheet.headerRowValues);
+  const cgpaSemester = semesterFromCgpaHeader(
+    headerMap.cgpa !== undefined ? sheet.headerRowValues[headerMap.cgpa] : null,
+    sheetType === "JAPANESE_TRAINING" ? 6 : 5
+  );
   const validRows: ParsedStudentImportRow[] = [];
   const errors: ImportRowError[] = [];
 
@@ -76,7 +104,7 @@ export function parseNonPlacedSheet(
     if (rowErrors.length > 0 || !section) {
       errors.push({
         sheetName: sheet.originalName,
-        sheetType: "NON_PLACED",
+        sheetType,
         rowNumber: excelRowNumber,
         identifier: registerNo || rollNo || name || `Row ${excelRowNumber}`,
         errorMessage: rowErrors.join("; "),
@@ -111,15 +139,20 @@ export function parseNonPlacedSheet(
       twelfth_board: normalizeText(getCell(cells, headerMap, "twelfthBoard")) || null,
       diploma_percent: diploma.value,
       cgpa: cgpa.value,
-      cgpa_semester: cgpa.value !== null ? 5 : null,
+      cgpa_semester: cgpa.value !== null ? cgpaSemester : null,
       history_of_arrear: arrears.value,
-      status: isInterested ? "interested" : "non_placed",
+      status:
+        sheetType === "JAPANESE_TRAINING"
+          ? "japanese_training"
+          : isInterested
+            ? "interested"
+            : "non_placed",
     });
   }
 
   return {
     sheetName: sheet.originalName,
-    sheetType: "NON_PLACED",
+    sheetType,
     totalRows: sheet.dataRows.length,
     validRows,
     errors,

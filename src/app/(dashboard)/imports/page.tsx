@@ -1,6 +1,6 @@
 import { ImportsView } from "@/components/excel/imports-view";
 import { DEFAULT_BATCH_YEAR } from "@/constants";
-import type { ImportableSheetType } from "@/lib/excel/sheet-config";
+import { IMPORTABLE_SHEET_TYPES, type ImportableSheetType } from "@/lib/excel/sheet-config";
 import { requireStaff } from "@/lib/permissions";
 import { getActiveBatch } from "@/services/batch.service";
 import { listImportHistory } from "@/services/import.service";
@@ -9,12 +9,7 @@ interface ImportsPageProps {
   searchParams: Promise<{ mode?: string; sheet?: string }>;
 }
 
-const VALID_SHEETS = new Set<ImportableSheetType>([
-  "NON_PLACED",
-  "NOT_INTERESTED",
-  "PLACED",
-  "CGPA",
-]);
+const VALID_SHEETS = new Set<ImportableSheetType>(IMPORTABLE_SHEET_TYPES);
 
 export default async function ImportsPage({ searchParams }: ImportsPageProps) {
   const [, activeBatch, params] = await Promise.all([

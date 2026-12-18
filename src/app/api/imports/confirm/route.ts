@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
+import { toPublicErrorMessage, UserFacingError } from "@/lib/errors";
 import { requireStaffApi } from "@/lib/permissions";
 import { confirmImportSchema } from "@/lib/validations/import";
 import { verifySameOrigin } from "@/lib/security/sanitize";
@@ -68,14 +69,19 @@ export async function POST(request: Request) {
     revalidatePath("/placed");
     revalidatePath("/non-placed");
     revalidatePath("/not-interested");
+    revalidatePath("/japanese-training");
     revalidatePath("/cgpa");
     revalidatePath("/imports");
 
     return NextResponse.json(result);
-  } catch {
+  } catch (err) {
+    if (!(err instanceof UserFacingError)) console.error("[imports/confirm]", err);
     return NextResponse.json(
       {
-        error: "Failed to save imported data. Please verify the workbook rows and try again.",
+        error: toPublicErrorMessage(
+          err,
+          "Failed to save imported data. Please verify the workbook rows and try again."
+        ),
       },
       { status: 500 }
     );

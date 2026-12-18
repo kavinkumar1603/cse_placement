@@ -42,6 +42,7 @@ function revalidateStudentRoutes() {
   revalidatePath("/non-placed");
   revalidatePath("/placed");
   revalidatePath("/not-interested");
+  revalidatePath("/japanese-training");
   revalidatePath("/master-data");
   revalidatePath("/domains");
   revalidatePath("/recruitment");

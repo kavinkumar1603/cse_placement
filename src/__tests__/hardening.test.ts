@@ -193,3 +193,24 @@ describe("Pagination helpers", () => {
     expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
   });
 });
+
+describe("Server environment validation", () => {
+  it("reports missing variables and exposed service-role keys", async () => {
+    const { checkServerEnv } = await import("@/lib/env");
+    expect(checkServerEnv({ NODE_ENV: "production" } as NodeJS.ProcessEnv).missing).toHaveLength(3);
+
+    const good = {
+      NODE_ENV: "production",
+      NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon",
+      SUPABASE_SERVICE_ROLE_KEY: "service",
+    } as NodeJS.ProcessEnv;
+    expect(checkServerEnv(good).ok).toBe(true);
+
+    const leaked = { ...good, NEXT_PUBLIC_SERVICE_KEY: "service" } as NodeJS.ProcessEnv;
+    expect(checkServerEnv(leaked).ok).toBe(false);
+
+    const insecure = { ...good, NEXT_PUBLIC_SUPABASE_URL: "http://abc.supabase.co" } as NodeJS.ProcessEnv;
+    expect(checkServerEnv(insecure).ok).toBe(false);
+  });
+});

@@ -1013,7 +1013,8 @@ begin
       nullif(r.cgpa_semester, '')::smallint as cgpa_semester,
       coalesce(nullif(r.history_of_arrear, '')::integer, 0) as history_of_arrear,
       r.status as new_status
-    from jsonb_to_recordset(p_rows) with ordinality as r(
+    from jsonb_array_elements(p_rows) with ordinality as e(elem, ord)
+    cross join lateral jsonb_to_record(e.elem) as r(
       register_no text,
       roll_no text,
       name text,
@@ -1036,8 +1037,7 @@ begin
       cgpa text,
       cgpa_semester text,
       history_of_arrear text,
-      status text,
-      ord bigint
+      status text
     )
   ),
   deduped as (
@@ -1158,7 +1158,8 @@ begin
       nullif(r.internship_duration, '') as internship_duration,
       nullif(r.start_date, '')::date as start_date,
       nullif(r.end_date, '')::date as end_date
-    from jsonb_to_recordset(p_rows) with ordinality as r(
+    from jsonb_array_elements(p_rows) with ordinality as e(elem, ord)
+    cross join lateral jsonb_to_record(e.elem) as r(
       register_no text,
       roll_no text,
       name text,
@@ -1171,8 +1172,7 @@ begin
       package_raw text,
       internship_duration text,
       start_date text,
-      end_date text,
-      ord bigint
+      end_date text
     )
   ),
   deduped_students as (
@@ -1353,7 +1353,8 @@ begin
       nullif(r.cgpa, '')::numeric as cgpa,
       nullif(r.arrear_status, '') as arrear_status,
       coalesce(nullif(r.standing_arrears, '')::integer, 0) as standing_arrears
-    from jsonb_to_recordset(p_rows) with ordinality as r(
+    from jsonb_array_elements(p_rows) with ordinality as e(elem, ord)
+    cross join lateral jsonb_to_record(e.elem) as r(
       roll_no text,
       gender text,
       tenth_percent text,
@@ -1361,8 +1362,7 @@ begin
       diploma_percent text,
       cgpa text,
       arrear_status text,
-      standing_arrears text,
-      ord bigint
+      standing_arrears text
     )
   ),
   matched_all as (

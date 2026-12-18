@@ -301,6 +301,7 @@ export async function updateRoundResultsAction(
   revalidatePath("/placed");
   revalidatePath("/non-placed");
   revalidatePath("/not-interested");
+  revalidatePath("/japanese-training");
   revalidatePath("/cgpa");
   return {
     success: true,

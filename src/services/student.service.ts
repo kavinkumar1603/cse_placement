@@ -1,7 +1,7 @@
 import type { PlacementStatus, Section } from "@/constants";
 import { chunk } from "@/lib/supabase/paginate";
 import { createClient } from "@/lib/supabase/server";
-import { UserFacingError } from "@/lib/errors";
+import { dbFailure, UserFacingError } from "@/lib/errors";
 import {
   statusChangeSchema,
   studentFormSchema,
@@ -387,7 +387,7 @@ export async function createStudent(
     if (error.code === "23505") {
       throw new UserFacingError(mapUniqueConstraintError(error.message));
     }
-    throw new UserFacingError("Unable to create student record.");
+    throw dbFailure(error, "Unable to create student record.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -433,7 +433,7 @@ export async function updateStudent(
     if (studentError.code === "23505") {
       throw new UserFacingError(mapUniqueConstraintError(studentError.message));
     }
-    throw new UserFacingError("Unable to update student profile.");
+    throw dbFailure(studentError, "Unable to update student profile.");
   }
 
   const { error: academicsError } = await supabase.from("student_academics").upsert(
@@ -454,7 +454,7 @@ export async function updateStudent(
   );
 
   if (academicsError) {
-    throw new UserFacingError("Unable to update academic details.");
+    throw dbFailure(academicsError, "Unable to update academic details.");
   }
 
   const { error: statusError } = await supabase.from("student_status").upsert(
@@ -468,7 +468,7 @@ export async function updateStudent(
   );
 
   if (statusError) {
-    throw new UserFacingError("Unable to update student status.");
+    throw dbFailure(statusError, "Unable to update student status.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -497,7 +497,7 @@ export async function updateStudentStatus(
     .eq("student_id", parsed.studentId);
 
   if (error) {
-    throw new UserFacingError("Unable to update placement status.");
+    throw dbFailure(error, "Unable to update placement status.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -514,7 +514,7 @@ export async function deleteStudent(studentId: string, actorId: string): Promise
   const { error } = await supabase.from("students").delete().eq("id", studentId);
 
   if (error) {
-    throw new UserFacingError("Unable to delete student.");
+    throw dbFailure(error, "Unable to delete student.");
   }
 
   await supabase.from("audit_logs").insert({

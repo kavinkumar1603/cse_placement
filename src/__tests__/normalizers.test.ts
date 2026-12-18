@@ -74,7 +74,7 @@ describe("Excel normalizers", () => {
     });
     expect(normalizePackage("15k per Month")).toEqual({
       amount: 15000,
-      unit: "INR",
+      unit: "Stipend/mo",
       raw: "15k per Month",
     });
     expect(normalizePackage("89K")).toEqual({
@@ -82,5 +82,31 @@ describe("Excel normalizers", () => {
       unit: "INR",
       raw: "89K",
     });
+  });
+
+  it("reads every package format used in the 2027 PLACED sheet", () => {
+    const cases: Array<[string, number, string]> = [
+      ["4LPA", 4, "LPA"],
+      ["4.5 LPA", 4.5, "LPA"],
+      ["15K per Month/3.5LPA", 3.5, "LPA"],
+      ["40K per Month/15 LPA", 15, "LPA"],
+      ["30K per Month/10.8L CTC", 10.8, "LPA"],
+      ["35K per Month (INTERNSHIP) / 14.5 CTC", 14.5, "LPA"],
+      ["1.1L per Month (INTERNSHIP) / 40 CTC", 40, "LPA"],
+      ["1.25L per Month (INTERNSHIP) / 60 CTC", 60, "LPA"],
+      ["7.5k per month(intern) / 4 CTC", 4, "LPA"],
+      ["35000 per month(INTERNSHIP)/8-12L CTC", 12, "LPA"],
+      ["10000-25000 per month(INTERNSHIP)/7.5L CTC", 7.5, "LPA"],
+      ["15,500 per month/4.7L CTC", 4.7, "LPA"],
+      ["40K per Month", 40000, "Stipend/mo"],
+      ["40 K per month(Internship)", 40000, "Stipend/mo"],
+      ["25k per month(Internship)", 25000, "Stipend/mo"],
+      ["40,000 per month", 40000, "Stipend/mo"],
+      ["1,10,000 per month(INTERNSHIP)", 110000, "Stipend/mo"],
+      ["6 Lakhs", 6, "LPA"],
+    ];
+    for (const [raw, amount, unit] of cases) {
+      expect(normalizePackage(raw), raw).toEqual({ amount, unit, raw });
+    }
   });
 });

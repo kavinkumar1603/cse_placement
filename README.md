@@ -21,11 +21,12 @@ Built to manage student placement readiness, company-wise multi-round recruitmen
 ## Key Features
 
 ### 1. Placement Dashboard (`/dashboard`)
-- **Segregated 2×4 KPI Cards** (clickable navigation to corresponding pages):
-  - **Row 1 (Student Tally):** `Total Students`, `Placed`, `Non Placed`, `Not Interested` (reconciles `Placed + Non Placed + Not Interested = Total Students`)
-  - **Row 2 (Company & Package Metrics):** `Companies Visited`, `Highest Package`, `Least Package`, `Average Package`
+- **KPI Cards** (clickable navigation to corresponding pages):
+  - **Row 1 (STATUS sheet):** `Total Strength`, `Placed`, `Non Placed`, `Japanese Training`, `Not Interested` (reconciles `Placed + Non Placed + Japanese Training + Not Interested = Strength`)
+  - **Row 2 (STATISTICS sheet):** `Companies (Offers)`, `Highest Package`, `Least Package`, `Average Package` (monthly stipends are excluded from package figures)
 - **Visual Analytics:** Section-wise placement area chart and overall status distribution donut chart
-- **Section Summary Table:** Section-wise (`A–D`) breakdown and overall placement percentage
+- **STATUS Table:** Same layout as the workbook — `Section | Placed | Non Placed | Interested | Japanese training | Not Interested | Strength`, a Total row, and **Percentage = Placed ÷ Interested** (Interested = Strength − Not Interested). Only sections that have students are listed.
+- **Category Table:** `Category (Non Placed)` / `Category (Placed)` by student category (A/B/C), as in the STATUS sheet
 - **Company Offer Summary:** Searchable/sortable company offer table with `Import Offers`, `Export STATISTICS sheet`, `+ Add Company`, and per-company offer inspection drawer
 
 ### 2. Master Data (`/master-data`)
@@ -42,7 +43,8 @@ Built to manage student placement readiness, company-wise multi-round recruitmen
 - **Company-wise Excel Report & Preview:** Preview and export 3-sheet `.xlsx` reports (`STUDENT PROFILES`, `DOMAIN SUMMARY`, `COMPANY DRIVE DETAILS`) with configurable contact sharing (`Official Email`, `Personal Email`, `Mobile No`)
 
 ### 4. Company Round Sheet (`/company-round-sheet`)
-- Centralized round-by-round participation and elimination tracker across all company drives
+- **Sheet view (students × companies):** the workbook's Company round Sheet — one row per student (`S.no`, `STATUS`, `ROLL NO`, `NAME`, `DEPT`, `GENDER`) and one column per company drive, each cell `Not Eligible`, `Eliminated R1…Rn`, `Attended`, `Absent`, `Not Attended` or `Placed`. Updates live as round results are recorded in each drive; export it in the workbook layout (`/api/exports/company-round-matrix`)
+- **Application list:** centralized round-by-round participation and elimination tracker across all company drives
 - Displays eliminated students with exact **Eliminated Round**, **Eliminated Date**, and coordinator remarks
 - Filter by **Company**, **Result**, **Section**, and text search, and export a 2-sheet `.xlsx` report (`COMPANY ROUND SHEET` + `COMPANY ROUND SUMMARY`)
 
@@ -53,9 +55,12 @@ Built to manage student placement readiness, company-wise multi-round recruitmen
 ### 6. Student Status & Academic Modules
 - **Placed Students (`/placed`):** Track student offers, multiple offers, internship durations/stipends, and add/edit/delete offers
 - **Non-Placed (`/non-placed`) & Not Interested (`/not-interested`):** Manage eligible and opted-out students, aspirations, status changes, and profiles
+- **Japanese Training (`/japanese-training`):** Students on the Japanese training track (own placement status, same columns as NON_PLACED)
 - **CGPA & Academics (`/cgpa`):** Semester-wise CGPA, 10th/12th/Diploma percentages, and arrear tracking
 
 ### 7. Excel Import / Export (`/imports`)
+- **Workbook sheets:** `NON_PLACED`, `NOT_INTERESTED`, `Japanese training`, `PLACED`, `CGPA` and `Company round Sheet` are imported; `STATUS` and `STATISTICS` are recalculated from the data, and other sheets (e.g. `Department Initiatives`) are ignored. Header rows are detected automatically (titled or untitled sheets)
+- **Identity protection:** a row that reuses another student's register number is skipped (so it can never overwrite that student), and a roll number that belongs to a differently named student in the CGPA / Company round Sheet is cleared; both are reported as row errors. Spelling variants (e.g. `SRIRAM N` / `SRI RAM N`) are treated as the same student
 - **Workbook Preview & Conflict Resolution:** Supports full-workbook or single-sheet uploads (`.xlsx`), merged section/class cell propagation, `"PASS"` / `℅` / fractional percentages, `dd.mm.yyyy` dates, international phone numbers, `K`-unit vs `LPA`/`CTC` package parsing, and duplicate `Roll No` conflict handling
 - **Import History & Error Reports:** Tracks every import batch and allows downloading row-level error reports (`/api/imports/errors/[id]`)
 
@@ -109,7 +114,7 @@ supabase/
 
 - **Node.js:** `>= 22.0.0` (LTS)
 - **npm**
-- A **Supabase** project with the SQL migrations in `supabase/migrations/` applied in order (`002` → `008`).
+- A **Supabase** project with the SQL migrations in `supabase/migrations/` applied in order (`002` → `010`). To start completely fresh, run `supabase/reset-all-data.sql` in the Supabase SQL Editor: it permanently empties every data table (students, companies, offers, drives, imports, audit logs, batches), keeps staff accounts and the domain list, and creates an empty active batch 2027 (edit the year in the script if needed). To clear the old mock/sample records (from the former seed scripts) before testing with real data, run `supabase/remove-mock-data.sql` once in the Supabase SQL Editor; it removes only the fictional records and keeps staff accounts, batches and real data. If the database is behind the code, every page shows a **Database update required** banner, and failed saves say to apply the migrations instead of showing a generic error (the technical cause is written to the server log).
 
 ---
 
@@ -145,6 +150,8 @@ supabase/
    - `007_performance_optimizations.sql` (aggregation RPCs, set-based import RPCs, RLS InitPlan policies)
    - `007_unique_company_names.sql`
    - `008_security_and_integrity_fixes.sql` (tamper-proof audit actors, append-only history tables, round-reorder validation, duplicate status-history fix, stipend-aware package statistics)
+   - `009_fix_excel_import_rpcs.sql` (repairs the student / placed / CGPA bulk-import RPCs, which failed at runtime in databases where the original `007` was applied)
+   - `010_full_workbook_support.sql` (Japanese training status, STATUS-sheet percentage and category breakdown, Company round Sheet import, case-insensitive company matching for PLACED)
 
 4. **Run the development server:**
 
@@ -163,7 +170,15 @@ supabase/
 - `npm run start` — Start the production server
 - `npm run lint` — Run ESLint
 - `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
-- `npm test` — Run Vitest unit tests (`vitest run`)
+- `npm test` — Run Vitest unit tests (`vitest run`), including an Excel preview → confirm round-trip over the workbooks in `test-sheets/`
+
+- `bash supabase/tests/run-db-tests.sh` — Apply every migration to a throwaway Postgres container and run the database tests (RLS, RPCs, triggers; requires Docker)
+
+### Operations endpoints
+
+- `GET /api/health` — liveness probe (no auth, no external calls); `GET /api/health?deep=1` also checks that Supabase Auth is reachable.
+- Server errors are logged as single-line JSON (`event: "request_error"`) via `src/instrumentation.ts`; the `digest` matches the reference users see on error pages.
+- In production the server refuses to start if required Supabase environment variables are missing or the service-role key is exposed through a `NEXT_PUBLIC_*` variable.
 
 ---
 

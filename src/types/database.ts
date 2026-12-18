@@ -200,7 +200,7 @@ export interface Database {
         Row: {
           id: string;
           student_id: string;
-          status: "placed" | "non_placed" | "interested" | "not_interested";
+          status: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           remarks: string | null;
           updated_by: string | null;
           updated_at: string;
@@ -208,7 +208,7 @@ export interface Database {
         Insert: {
           id?: string;
           student_id: string;
-          status: "placed" | "non_placed" | "interested" | "not_interested";
+          status: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           remarks?: string | null;
           updated_by?: string | null;
           updated_at?: string;
@@ -216,7 +216,7 @@ export interface Database {
         Update: {
           id?: string;
           student_id?: string;
-          status?: "placed" | "non_placed" | "interested" | "not_interested";
+          status?: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           remarks?: string | null;
           updated_by?: string | null;
           updated_at?: string;
@@ -386,7 +386,7 @@ export interface Database {
           id: string;
           student_id: string;
           previous_status: string | null;
-          new_status: "placed" | "non_placed" | "interested" | "not_interested";
+          new_status: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           reason: string | null;
           changed_by: string | null;
           changed_at: string;
@@ -395,7 +395,7 @@ export interface Database {
           id?: string;
           student_id: string;
           previous_status?: string | null;
-          new_status: "placed" | "non_placed" | "interested" | "not_interested";
+          new_status: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           reason?: string | null;
           changed_by?: string | null;
           changed_at?: string;
@@ -404,7 +404,7 @@ export interface Database {
           id?: string;
           student_id?: string;
           previous_status?: string | null;
-          new_status?: "placed" | "non_placed" | "interested" | "not_interested";
+          new_status?: "placed" | "non_placed" | "interested" | "not_interested" | "japanese_training";
           reason?: string | null;
           changed_by?: string | null;
           changed_at?: string;
@@ -815,6 +815,7 @@ export interface Database {
           interested_count: number | null;
           not_interested_count: number | null;
           total_strength: number | null;
+          japanese_training_count: number | null;
         };
         Relationships: [];
       };
@@ -839,6 +840,7 @@ export interface Database {
           not_interested_count: number | null;
           total_offers: number | null;
           total_companies: number | null;
+          japanese_training_count: number | null;
         };
         Relationships: [];
       };
@@ -861,6 +863,13 @@ export interface Database {
       is_admin_staff: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      import_company_round_sheet: {
+        Args: {
+          p_batch_id: string;
+          p_drives: Json;
+        };
+        Returns: Json;
       };
       import_student_rows: {
         Args: {

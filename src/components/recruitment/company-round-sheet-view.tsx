@@ -28,6 +28,8 @@ import type { CompanyRoundSheetRow } from "@/services/recruitment.service";
 interface CompanyRoundSheetViewProps {
   rows: CompanyRoundSheetRow[];
   batchYear: number;
+  /** Rendered inside the Company Round Sheet tabs: no page header of its own. */
+  embedded?: boolean;
 }
 
 function formatDate(iso: string | null): string {
@@ -35,11 +37,16 @@ function formatDate(iso: string | null): string {
   return iso.slice(0, 10);
 }
 
+/** Students still in a drive stay "in progress"; only recorded eliminations count as eliminated. */
 function getSheetResult(result: RoundResult): RoundResult {
-  return result === "PENDING" ? "ELIMINATED" : result;
+  return result;
 }
 
-export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetViewProps) {
+export function CompanyRoundSheetView({
+  rows,
+  batchYear,
+  embedded = false,
+}: CompanyRoundSheetViewProps) {
   const [companyFilter, setCompanyFilter] = useState<string>("ALL");
   const [resultFilter, setResultFilter] = useState<RoundResult | "ALL">("ALL");
   const [sectionFilter, setSectionFilter] = useState<Section | "ALL">("ALL");
@@ -219,10 +226,8 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Company Round Sheet"
-        description={`Track company-wise round outcomes, eliminations, and selections for Batch ${batchYear}.`}
-        actions={
+      {embedded ? (
+        <div className="flex justify-end">
           <ExportButton
             sheet="company-round-sheet"
             label="Export Round Sheet"
@@ -234,8 +239,26 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
             }}
             className="rounded-xl"
           />
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title="Company Round Sheet"
+          description={`Track company-wise round outcomes, eliminations, and selections for Batch ${batchYear}.`}
+          actions={
+            <ExportButton
+              sheet="company-round-sheet"
+              label="Export Round Sheet"
+              params={{
+                company: companyFilter !== "ALL" ? companyFilter : undefined,
+                result: resultFilter !== "ALL" ? resultFilter : undefined,
+                section: sectionFilter !== "ALL" ? sectionFilter : undefined,
+                search: search.trim() || undefined,
+              }}
+              className="rounded-xl"
+            />
+          }
+        />
+      )}
 
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -321,7 +344,7 @@ export function CompanyRoundSheetView({ rows, batchYear }: CompanyRoundSheetView
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ALL">All Results</SelectItem>
-                    {ROUND_RESULTS.filter((res) => res !== "PENDING").map((res) => (
+                    {ROUND_RESULTS.map((res) => (
                       <SelectItem key={res} value={res}>
                         {ROUND_RESULT_META[res].label}
                       </SelectItem>

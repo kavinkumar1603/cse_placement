@@ -90,15 +90,16 @@ export function CompanyFormDialog({ open, onOpenChange, company }: CompanyFormDi
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="company-name">Company Name</Label>
+            <Label htmlFor="company-name">Company Name *</Label>
             <Input
               id="company-name"
               placeholder="e.g. Zoho Corporation"
               disabled={isPending}
+              aria-invalid={errors.name ? true : undefined}
               {...register("name")}
             />
             {errors.name && (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.name.message}</p>
             )}
           </div>
 
@@ -108,10 +109,11 @@ export function CompanyFormDialog({ open, onOpenChange, company }: CompanyFormDi
               id="company-industry"
               placeholder="e.g. SaaS / Product"
               disabled={isPending}
+              aria-invalid={errors.industry ? true : undefined}
               {...register("industry")}
             />
             {errors.industry && (
-              <p className="text-xs text-destructive">{errors.industry.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.industry.message}</p>
             )}
           </div>
 
@@ -122,10 +124,11 @@ export function CompanyFormDialog({ open, onOpenChange, company }: CompanyFormDi
               type="url"
               placeholder="https://example.com"
               disabled={isPending}
+              aria-invalid={errors.website ? true : undefined}
               {...register("website")}
             />
             {errors.website && (
-              <p className="text-xs text-destructive">{errors.website.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.website.message}</p>
             )}
           </div>
 

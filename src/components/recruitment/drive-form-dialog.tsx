@@ -277,9 +277,9 @@ export function DriveFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] w-full overflow-y-auto rounded-2xl p-6 sm:max-w-2xl">
-        <DialogHeader className="space-y-1 pb-2">
-          <DialogTitle className="text-lg font-bold tracking-tight">
+      <DialogContent className="max-h-[90vh] w-full overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
             {isEdit ? "Edit Recruitment Drive" : "Create Recruitment Drive"}
           </DialogTitle>
           <DialogDescription>
@@ -287,16 +287,16 @@ export function DriveFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-1">
+        <div className="space-y-5">
           {/* Drive Details */}
           <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-sm font-semibold text-foreground">
               Drive Details
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <Label className="text-xs font-semibold">Company</Label>
+                  <Label>Company *</Label>
                   <button
                     type="button"
                     onClick={() => setShowNewCompany((prev) => !prev)}
@@ -307,7 +307,7 @@ export function DriveFormDialog({
                   </button>
                 </div>
                 <Select value={companyId} onValueChange={(v) => setCompanyId(v ?? "")}>
-                  <SelectTrigger className="h-9 w-full min-w-0 bg-white">
+                  <SelectTrigger className="w-full min-w-0">
                     <SelectValue className="truncate">{selectedCompanyName}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -321,41 +321,38 @@ export function DriveFormDialog({
               </div>
 
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="drive-title" className="text-xs font-semibold">
-                  Drive Title
+                <Label htmlFor="drive-title">
+                  Drive Title *
                 </Label>
                 <Input
                   id="drive-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Zoho 2028 Campus Drive"
-                  className="h-9 bg-white"
                 />
               </div>
 
               {showNewCompany && (
                 <div className="space-y-3 rounded-xl border border-[#7367f0]/30 bg-white p-3 sm:col-span-2">
-                  <p className="text-xs font-semibold text-[#7367f0]">
-                    Add New Company
-                  </p>
+                  <p className="text-sm font-semibold text-foreground">Add New Company</p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <Input
                       value={newCompanyName}
                       onChange={(e) => setNewCompanyName(e.target.value)}
                       placeholder="Company name *"
-                      className="h-8 text-xs"
+                      aria-label="New company name"
                     />
                     <Input
                       value={newCompanyIndustry}
                       onChange={(e) => setNewCompanyIndustry(e.target.value)}
                       placeholder="Industry (optional)"
-                      className="h-8 text-xs"
+                      aria-label="New company industry"
                     />
                     <Input
                       value={newCompanyWebsite}
                       onChange={(e) => setNewCompanyWebsite(e.target.value)}
                       placeholder="Website (optional)"
-                      className="h-8 text-xs"
+                      aria-label="New company website"
                     />
                   </div>
                   <div className="flex justify-end">
@@ -364,7 +361,6 @@ export function DriveFormDialog({
                       size="sm"
                       disabled={isCreatingCompany}
                       onClick={handleCreateCompany}
-                      className="h-8 rounded-lg bg-[#7367f0] text-xs text-white hover:bg-[#6256e5]"
                     >
                       {isCreatingCompany ? "Creating..." : "Save & Select Company"}
                     </Button>
@@ -374,8 +370,8 @@ export function DriveFormDialog({
 
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="job-role" className="text-xs font-semibold">
-                    Job Role
+                  <Label htmlFor="job-role">
+                    Job Role *
                   </Label>
                   <button
                     type="button"
@@ -393,13 +389,12 @@ export function DriveFormDialog({
                       value={jobRole}
                       onChange={(e) => setJobRole(e.target.value)}
                       placeholder="Enter new job role..."
-                      className="h-9 bg-white"
                     />
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-9 shrink-0 rounded-lg text-xs"
+                      className="h-9 shrink-0"
                       onClick={() => {
                         const trimmed = jobRole.trim();
                         if (!trimmed) return;
@@ -418,7 +413,7 @@ export function DriveFormDialog({
                     value={jobRole}
                     onValueChange={(v) => setJobRole(v ?? "")}
                   >
-                    <SelectTrigger className="h-9 w-full min-w-0 bg-white">
+                    <SelectTrigger className="w-full min-w-0">
                       <SelectValue className="truncate">
                         {jobRole || "Select or add role"}
                       </SelectValue>
@@ -436,7 +431,7 @@ export function DriveFormDialog({
 
               <div className="grid min-w-0 grid-cols-3 gap-2">
                 <div className="col-span-2 min-w-0 space-y-1.5">
-                  <Label htmlFor="pkg-amount" className="text-xs font-semibold">
+                  <Label htmlFor="pkg-amount">
                     Package
                   </Label>
                   <Input
@@ -446,13 +441,12 @@ export function DriveFormDialog({
                     value={packageAmount}
                     onChange={(e) => setPackageAmount(e.target.value)}
                     placeholder="8.5"
-                    className="h-9 bg-white"
                   />
                 </div>
                 <div className="min-w-0 space-y-1.5">
-                  <Label className="text-xs font-semibold">Unit</Label>
+                  <Label>Unit</Label>
                   <Select value={packageUnit} onValueChange={(v) => setPackageUnit(v ?? "LPA")}>
-                    <SelectTrigger className="h-9 w-full bg-white">
+                    <SelectTrigger className="w-full">
                       <SelectValue>{packageUnit}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -464,7 +458,7 @@ export function DriveFormDialog({
               </div>
 
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="drive-date" className="text-xs font-semibold">
+                <Label htmlFor="drive-date">
                   Drive Date
                 </Label>
                 <Input
@@ -472,14 +466,13 @@ export function DriveFormDialog({
                   type="date"
                   value={driveDate}
                   onChange={(e) => setDriveDate(e.target.value)}
-                  className="h-9 bg-white"
                 />
               </div>
 
               <div className="min-w-0 space-y-1.5">
-                <Label className="text-xs font-semibold">Drive Status</Label>
+                <Label>Drive Status</Label>
                 <Select value={status} onValueChange={(v) => setStatus((v ?? "active") as DriveStatus)}>
-                  <SelectTrigger className="h-9 w-full bg-white capitalize">
+                  <SelectTrigger className="w-full capitalize">
                     <SelectValue className="capitalize">{status}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -496,12 +489,12 @@ export function DriveFormDialog({
 
           {/* Eligibility Criteria */}
           <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-sm font-semibold text-foreground">
               Eligibility Criteria
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="min-cgpa" className="text-xs font-semibold">
+                <Label htmlFor="min-cgpa">
                   Min CGPA
                 </Label>
                 <Input
@@ -513,12 +506,11 @@ export function DriveFormDialog({
                   value={minCgpa}
                   onChange={(e) => setMinCgpa(e.target.value)}
                   placeholder="7.0"
-                  className="h-9 bg-white"
                 />
               </div>
 
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="max-arrears" className="text-xs font-semibold">
+                <Label htmlFor="max-arrears">
                   Max Standing Arrears
                 </Label>
                 <Input
@@ -528,13 +520,12 @@ export function DriveFormDialog({
                   value={maxArrears}
                   onChange={(e) => setMaxArrears(e.target.value)}
                   placeholder="0"
-                  className="h-9 bg-white"
                 />
               </div>
             </div>
 
             <div className="space-y-2 pt-1">
-              <Label className="text-xs font-semibold">Allowed Sections</Label>
+              <Label>Allowed Sections</Label>
               <div className="flex flex-wrap gap-2.5">
                 {SECTIONS.map((sec) => {
                   const checked = allowedSections.includes(sec);
@@ -568,14 +559,14 @@ export function DriveFormDialog({
           {/* Required Technical Domains */}
           <div className="space-y-3 rounded-xl border border-border/80 bg-[#f8f9fc]/70 p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="text-sm font-semibold text-foreground">
                 Required Technical Domains
               </p>
               <Select
                 value={domainMatchMode}
                 onValueChange={(v) => setDomainMatchMode((v ?? "ANY") as DomainMatchMode)}
               >
-                <SelectTrigger className="h-8 w-36 bg-white text-xs">
+                <SelectTrigger className="h-8 w-36 text-xs">
                   <SelectValue>{`Match ${domainMatchMode}`}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -611,15 +602,14 @@ export function DriveFormDialog({
 
           {!isEdit && (
             <>
-              <div className="space-y-1.5">
-                <Label htmlFor="initial-rounds" className="text-xs font-semibold">
+              <div className="space-y-2">
+                <Label htmlFor="initial-rounds">
                   Initial Recruitment Rounds (comma-separated)
                 </Label>
                 <Input
                   id="initial-rounds"
                   value={roundsText}
                   onChange={(e) => setRoundsText(e.target.value)}
-                  className="h-9 bg-white"
                 />
               </div>
 
@@ -627,7 +617,7 @@ export function DriveFormDialog({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <FileSpreadsheet className="h-4 w-4 text-[#7367f0]" aria-hidden="true" />
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <p className="text-sm font-semibold text-foreground">
                       Import Students from Excel (Optional)
                     </p>
                   </div>
@@ -688,14 +678,13 @@ export function DriveFormDialog({
           )}
         </div>
 
-        <DialogFooter className="pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-xl">
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={isPending}
-            className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
           >
             {isPending ? "Saving..." : isEdit ? "Save Changes" : "Create Drive"}
           </Button>

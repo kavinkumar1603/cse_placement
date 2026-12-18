@@ -1,38 +1,17 @@
 import Link from "next/link";
-import { ArrowUpRight, Info, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type StatCardTone = "green" | "blue" | "violet" | "orange" | "default";
+export type StatCardTone = "green" | "blue" | "violet" | "orange" | "rose" | "slate" | "default";
 
-const TONE_STYLES: Record<
-  StatCardTone,
-  { container: string; iconBox: string; delta: string }
-> = {
-  green: {
-    container: "bg-emerald-50/75 border-emerald-100/80",
-    iconBox: "bg-emerald-400 text-white",
-    delta: "text-emerald-600",
-  },
-  blue: {
-    container: "bg-sky-50/80 border-sky-100/80",
-    iconBox: "bg-blue-500 text-white",
-    delta: "text-emerald-600",
-  },
-  violet: {
-    container: "bg-violet-50/80 border-violet-100/80",
-    iconBox: "bg-violet-500 text-white",
-    delta: "text-emerald-600",
-  },
-  orange: {
-    container: "bg-orange-50/80 border-orange-100/80",
-    iconBox: "bg-orange-400 text-white",
-    delta: "text-emerald-600",
-  },
-  default: {
-    container: "bg-white border-border",
-    iconBox: "bg-muted text-muted-foreground",
-    delta: "text-muted-foreground",
-  },
+const TONE_STYLES: Record<StatCardTone, { container: string; iconBox: string }> = {
+  green: { container: "bg-emerald-50/70 border-emerald-100", iconBox: "bg-emerald-500 text-white" },
+  blue: { container: "bg-sky-50/70 border-sky-100", iconBox: "bg-blue-500 text-white" },
+  violet: { container: "bg-violet-50/70 border-violet-100", iconBox: "bg-violet-500 text-white" },
+  orange: { container: "bg-orange-50/70 border-orange-100", iconBox: "bg-orange-400 text-white" },
+  rose: { container: "bg-rose-50/70 border-rose-100", iconBox: "bg-rose-500 text-white" },
+  slate: { container: "bg-slate-50 border-slate-200", iconBox: "bg-slate-500 text-white" },
+  default: { container: "bg-white border-border", iconBox: "bg-muted text-muted-foreground" },
 };
 
 interface StatCardProps {
@@ -46,6 +25,10 @@ interface StatCardProps {
   className?: string;
 }
 
+/**
+ * Fixed layout (icon + title, value, one-line subtitle) so every card in a
+ * grid row has the same height whatever its text length.
+ */
 export function StatCard({
   title,
   value,
@@ -60,57 +43,45 @@ export function StatCard({
 
   const content = (
     <>
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center gap-3">
         {Icon && (
           <div
             className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-xl shadow-xs",
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg shadow-xs",
               styles.iconBox,
               iconClassName
             )}
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
+            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
           </div>
         )}
-        <span
-          className={cn(
-            "flex h-6 w-6 items-center justify-center rounded-full border border-black/10 text-muted-foreground/70 transition-colors",
-            href && "bg-white/70 text-foreground/70 group-hover:bg-white group-hover:text-foreground"
-          )}
-        >
-          {href ? (
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </span>
+        <p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">{title}</p>
+        {href && (
+          <ArrowUpRight
+            className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        )}
       </div>
 
-      <div className="mt-4 space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">{title}</p>
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-            {value}
-          </span>
-          {subtitle && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-0.5 text-[11px] font-semibold",
-                styles.delta
-              )}
-            >
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              {subtitle}
-            </span>
-          )}
-        </div>
+      <div className="mt-4">
+        <p className="truncate text-2xl font-bold leading-tight tracking-tight text-foreground tabular-nums">
+          {value}
+        </p>
+        <p
+          className="mt-1 min-h-4 truncate text-xs text-muted-foreground"
+          title={subtitle}
+        >
+          {subtitle ?? "\u00a0"}
+        </p>
       </div>
     </>
   );
 
   const cardClassName = cn(
-    "group relative flex flex-col justify-between rounded-2xl border p-4 transition-all hover:shadow-xs",
-    href && "cursor-pointer hover:-translate-y-0.5",
+    "group flex h-full min-w-0 flex-col justify-between rounded-xl border p-4 transition-all",
+    href &&
+      "cursor-pointer hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     styles.container,
     className
   );

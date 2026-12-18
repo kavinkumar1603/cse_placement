@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { PLACEMENT_STATUSES, SECTIONS } from "@/constants";
-import { MAX_EXCEL_ROWS_PER_SHEET, MAX_EXCEL_TOTAL_ROWS } from "@/lib/excel/sheet-config";
+import {
+  MAX_DRIVE_TITLE_LENGTH,
+  MAX_ROUND_SHEET_COMPANIES,
+} from "@/lib/excel/parsers/company-round-sheet.parser";
+import {
+  IMPORTABLE_SHEET_TYPES,
+  MAX_EXCEL_ROWS_PER_SHEET,
+  MAX_EXCEL_TOTAL_ROWS,
+} from "@/lib/excel/sheet-config";
 
 /**
  * Strict server-side schemas for the import confirmation payload.
@@ -78,9 +86,45 @@ export const parsedCgpaImportRowSchema = z.object({
   standing_arrears: z.number().int().min(0).max(1000),
 });
 
+/** Every cell of a full round sheet: students x companies. */
+const MAX_ROUND_SHEET_RESULTS = MAX_EXCEL_ROWS_PER_SHEET * 50;
+
+export const parsedCompanyRoundSheetSchema = z
+  .object({
+    drives: z
+      .array(
+        z.object({
+          title: text(MAX_DRIVE_TITLE_LENGTH).min(1),
+          results: z
+            .array(
+              z.object({
+                roll_no: text(60).min(1),
+                outcome: z.enum([
+                  "ELIMINATED",
+                  "FINALLY_SELECTED",
+                  "ATTENDED",
+                  "ABSENT",
+                  "NOT_ATTENDED",
+                ]),
+                round: z.number().int().min(0).max(20),
+              })
+            )
+            .max(MAX_EXCEL_ROWS_PER_SHEET),
+        })
+      )
+      .max(MAX_ROUND_SHEET_COMPANIES),
+    students: z
+      .array(z.object({ roll_no: text(60).min(1), name: text(200), rowNumber }))
+      .max(MAX_EXCEL_ROWS_PER_SHEET),
+  })
+  .refine(
+    (sheet) => sheet.drives.reduce((n, d) => n + d.results.length, 0) <= MAX_ROUND_SHEET_RESULTS,
+    { message: `The Company round Sheet may contain at most ${MAX_ROUND_SHEET_RESULTS} results.` }
+  );
+
 const importRowErrorSchema = z.object({
   sheetName: text(200),
-  sheetType: z.enum(["NON_PLACED", "NOT_INTERESTED", "PLACED", "CGPA"]),
+  sheetType: z.enum(IMPORTABLE_SHEET_TYPES),
   rowNumber,
   identifier: text(300),
   errorMessage: text(1000),
@@ -100,8 +144,10 @@ export const confirmImportSchema = z
     parsedData: z.object({
       nonPlacedRows: rows(parsedStudentImportRowSchema),
       notInterestedRows: rows(parsedStudentImportRowSchema),
+      japaneseTrainingRows: rows(parsedStudentImportRowSchema).default([]),
       placedRows: rows(parsedPlacedImportRowSchema),
       cgpaRows: rows(parsedCgpaImportRowSchema),
+      companyRoundSheet: parsedCompanyRoundSheetSchema.nullable().default(null),
     }),
     errors: z.array(importRowErrorSchema).max(MAX_EXCEL_TOTAL_ROWS),
   })
@@ -109,8 +155,10 @@ export const confirmImportSchema = z
     (payload) =>
       payload.parsedData.nonPlacedRows.length +
         payload.parsedData.notInterestedRows.length +
+        payload.parsedData.japaneseTrainingRows.length +
         payload.parsedData.placedRows.length +
-        payload.parsedData.cgpaRows.length <=
+        payload.parsedData.cgpaRows.length +
+        (payload.parsedData.companyRoundSheet?.students.length ?? 0) <=
       MAX_EXCEL_TOTAL_ROWS,
     { message: `An import may contain at most ${MAX_EXCEL_TOTAL_ROWS} rows.` }
   );

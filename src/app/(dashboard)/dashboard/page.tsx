@@ -6,13 +6,18 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  Languages,
+  Percent,
   TrendingUp,
   UserX,
   Users,
 } from "lucide-react";
 import { ExportStatusButton } from "@/components/dashboard/export-status-button";
 import { PlacementChartsLazy } from "@/components/dashboard/placement-charts-lazy";
-import { SectionSummaryTable } from "@/components/dashboard/section-summary-table";
+import {
+  CategorySummaryTable,
+  SectionSummaryTable,
+} from "@/components/dashboard/section-summary-table";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatisticsView } from "@/components/placement/statistics-view";
@@ -23,6 +28,7 @@ import { getActiveBatch } from "@/services/batch.service";
 import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
 import {
   getDashboardSummary,
+  type CategorySummaryRow,
   type PlacementOverviewData,
   type PlacementPercentageData,
   type SectionSummaryResult,
@@ -34,6 +40,7 @@ const EMPTY_OVERVIEW: PlacementOverviewData = {
   nonPlacedCount: 0,
   interestedCount: 0,
   notInterestedCount: 0,
+  japaneseTrainingCount: 0,
   totalOffers: 0,
   totalCompanies: 0,
   missingStatus: 0,
@@ -42,36 +49,43 @@ const EMPTY_OVERVIEW: PlacementOverviewData = {
 const EMPTY_PERCENTAGE: PlacementPercentageData = {
   placedCount: 0,
   totalStrength: 0,
+  interestedPool: 0,
   percentage: 0,
 };
 
-const EMPTY_SUMMARY: SectionSummaryResult = {
-  rows: SECTIONS.map((section) => ({
-    section,
-    placed: 0,
-    nonPlaced: 0,
-    interested: 0,
-    notInterested: 0,
-    totalStrength: 0,
-  })),
-  totals: {
-    placed: 0,
-    nonPlaced: 0,
-    interested: 0,
-    notInterested: 0,
-    totalStrength: 0,
-  },
+const EMPTY_COUNTS = {
+  placed: 0,
+  nonPlaced: 0,
+  interested: 0,
+  notInterested: 0,
+  japaneseTraining: 0,
+  totalStrength: 0,
 };
+
+const EMPTY_SUMMARY: SectionSummaryResult = {
+  rows: SECTIONS.map((section) => ({ section, ...EMPTY_COUNTS })),
+  totals: EMPTY_COUNTS,
+};
+
+const EMPTY_CATEGORIES: CategorySummaryRow[] = [];
+
+/** Five equal columns on wide screens; the 5th card spans the row on 2-column screens. */
+const KPI_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5";
+const LAST_KPI = "sm:col-span-2 xl:col-span-1";
+
+const formatLpa = (v: number | null) => (v !== null ? `${v.toFixed(2)} LPA` : "—");
 
 function DashboardCoreSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <Skeleton key={idx} className="h-28 rounded-2xl" />
-          ))}
-        </div>
+      <div className="space-y-4 rounded-2xl border border-border bg-white p-4 shadow-xs">
+        {[0, 1].map((row) => (
+          <div key={row} className={KPI_GRID}>
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <Skeleton key={idx} className={`h-[116px] rounded-xl ${idx === 4 ? LAST_KPI : ""}`} />
+            ))}
+          </div>
+        ))}
       </div>
       <div className="grid gap-6 lg:grid-cols-12">
         <Skeleton className="h-[340px] rounded-2xl lg:col-span-7" />
@@ -102,7 +116,7 @@ async function DashboardCoreSection({
   batchId: string | null;
   batchYear: number;
 }) {
-  const [{ summary, overview, percentageData }, statsResult] = batchId
+  const [{ summary, overview, percentageData, categories }, statsResult] = batchId
     ? await Promise.all([
         getDashboardSummary(batchId),
         listCompanyStatistics(batchId),
@@ -112,6 +126,7 @@ async function DashboardCoreSection({
           summary: EMPTY_SUMMARY,
           overview: EMPTY_OVERVIEW,
           percentageData: EMPTY_PERCENTAGE,
+          categories: EMPTY_CATEGORIES,
         },
         EMPTY_STATISTICS,
       ];
@@ -132,13 +147,16 @@ async function DashboardCoreSection({
         </div>
       )}
 
-      {/* 1. All Count / KPI Cards in a single division (Row 1: Student Tally, Row 2: Company & Package Metrics) */}
-      <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 1. KPI cards — row 1 mirrors the STATUS sheet columns, row 2 the STATISTICS sheet */}
+      <section
+        aria-label="Key figures"
+        className="space-y-4 rounded-2xl border border-border bg-white p-4 shadow-xs"
+      >
+        <div className={KPI_GRID}>
           <StatCard
-            title="Total Students"
+            title="Total Strength"
             value={overview.totalStudents}
-            subtitle={`Batch ${batchYear} (A–D)`}
+            subtitle={`Batch ${batchYear}`}
             icon={Users}
             tone="blue"
             href="/master-data"
@@ -146,7 +164,7 @@ async function DashboardCoreSection({
           <StatCard
             title="Placed"
             value={overview.placedCount}
-            subtitle={`${percentageData.percentage}% • ${overview.totalOffers} total offers`}
+            subtitle={`of ${percentageData.interestedPool} interested students`}
             icon={CheckCircle2}
             tone="green"
             href="/placed"
@@ -160,40 +178,50 @@ async function DashboardCoreSection({
             href="/non-placed"
           />
           <StatCard
+            title="Japanese Training"
+            value={overview.japaneseTrainingCount}
+            subtitle="Japanese training track"
+            icon={Languages}
+            tone="rose"
+            href="/japanese-training"
+          />
+          <StatCard
             title="Not Interested"
             value={overview.notInterestedCount}
             subtitle="Higher studies / other paths"
             icon={UserX}
-            tone="orange"
+            tone="slate"
             href="/not-interested"
+            className={LAST_KPI}
+          />
+        </div>
+        <div className={KPI_GRID}>
+          <StatCard
+            title="Placement %"
+            value={`${percentageData.percentage.toFixed(2)}%`}
+            subtitle="Placed ÷ Interested"
+            icon={Percent}
+            tone="green"
           />
           <StatCard
-            title="Companies Visited"
+            title="Companies"
             value={statsResult.overview.companiesVisited}
-            subtitle={`${statsResult.overview.multiOfferStudents} multi-offer students`}
+            subtitle={`${overview.totalOffers} offers • ${statsResult.overview.multiOfferStudents} multi-offer`}
             icon={Building2}
             tone="violet"
             href="/recruitment"
           />
           <StatCard
             title="Highest Package"
-            value={
-              statsResult.overview.highestPackageLpa !== null
-                ? `${statsResult.overview.highestPackageLpa.toFixed(2)} LPA`
-                : "—"
-            }
+            value={formatLpa(statsResult.overview.highestPackageLpa)}
             subtitle="Top CTC offered"
             icon={Award}
-            tone="green"
+            tone="blue"
             href="/placed"
           />
           <StatCard
             title="Least Package"
-            value={
-              statsResult.overview.lowestPackageLpa !== null
-                ? `${statsResult.overview.lowestPackageLpa.toFixed(2)} LPA`
-                : "—"
-            }
+            value={formatLpa(statsResult.overview.lowestPackageLpa)}
             subtitle="Minimum CTC offered"
             icon={ArrowDownRight}
             tone="orange"
@@ -201,18 +229,15 @@ async function DashboardCoreSection({
           />
           <StatCard
             title="Average Package"
-            value={
-              statsResult.overview.averagePackageLpa !== null
-                ? `${statsResult.overview.averagePackageLpa.toFixed(2)} LPA`
-                : "—"
-            }
-            subtitle="Across all offers"
+            value={formatLpa(statsResult.overview.averagePackageLpa)}
+            subtitle="Offers with an annual CTC"
             icon={TrendingUp}
-            tone="blue"
+            tone="slate"
             href="/placed"
+            className={LAST_KPI}
           />
         </div>
-      </div>
+      </section>
 
       {/* 2. Graphs */}
       <PlacementChartsLazy
@@ -223,7 +248,9 @@ async function DashboardCoreSection({
       />
 
       {/* 3. Remaining Tables & Company Summary */}
-      <SectionSummaryTable summary={summary} percentage={percentageData.percentage} />
+      <SectionSummaryTable summary={summary} percentage={percentageData} />
+
+      <CategorySummaryTable categories={categories} />
 
       <StatisticsView
         companies={statsResult.companies}

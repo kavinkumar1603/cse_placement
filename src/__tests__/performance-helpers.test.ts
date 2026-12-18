@@ -9,14 +9,26 @@ describe("Performance helpers", () => {
     expect(computePlacementPercentage({ placedCount: 0, totalStudents: 0 })).toEqual({
       placedCount: 0,
       totalStrength: 0,
+      interestedPool: 0,
       percentage: 0,
     });
 
     expect(computePlacementPercentage({ placedCount: 135, totalStudents: 240 })).toEqual({
       placedCount: 135,
       totalStrength: 240,
+      interestedPool: 240,
       percentage: 56.25,
     });
+
+    // 2027 STATUS sheet: 152 placed, strength 207, 21 not interested -> 152 / 186.
+    expect(
+      computePlacementPercentage({ placedCount: 152, totalStudents: 207, notInterestedCount: 21 })
+    ).toEqual({ placedCount: 152, totalStrength: 207, interestedPool: 186, percentage: 81.72 });
+
+    // Everyone not interested: no division by zero.
+    expect(
+      computePlacementPercentage({ placedCount: 0, totalStudents: 5, notInterestedCount: 5 }).percentage
+    ).toBe(0);
   });
 
   it("identifies missing Postgres/PostgREST RPC errors cleanly", () => {

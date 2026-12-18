@@ -47,9 +47,48 @@ interface NonPlacedViewProps {
   students: StudentListItem[];
   canDelete: boolean;
   batchYear: number;
+  /** "japanese_training" renders the Japanese training sheet (same columns as NON_PLACED). */
+  variant?: "non_placed" | "japanese_training";
 }
 
-export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewProps) {
+const VARIANT_COPY = {
+  non_placed: {
+    title: "NON_PLACED Students",
+    description: (year: number) => `Batch ${year} students awaiting placement.`,
+    importSheet: "NON_PLACED",
+    importLabel: "Import NON_PLACED",
+    exportSheet: "non-placed",
+    exportLabel: "Export NON_PLACED sheet",
+    totalTitle: "Total Awaiting",
+    poolTitle: "Non-Placed",
+    poolSubtitle: "Active pool",
+    cardTitle: "Eligible & Awaiting Students",
+    emptyTitle: "No non-placed students match these filters",
+    emptyDescription: "Add a student or import the NON_PLACED Excel sheet.",
+  },
+  japanese_training: {
+    title: "Japanese Training Students",
+    description: (year: number) => `Batch ${year} students on the Japanese training track.`,
+    importSheet: "JAPANESE_TRAINING",
+    importLabel: "Import Japanese training",
+    exportSheet: "japanese-training",
+    exportLabel: "Export Japanese training sheet",
+    totalTitle: "Total Students",
+    poolTitle: "Japanese Training",
+    poolSubtitle: "Training track",
+    cardTitle: "Japanese Training Students",
+    emptyTitle: "No Japanese training students match these filters",
+    emptyDescription: "Add a student or import the Japanese training Excel sheet.",
+  },
+} as const;
+
+export function NonPlacedView({
+  students,
+  canDelete,
+  batchYear,
+  variant = "non_placed",
+}: NonPlacedViewProps) {
+  const copy = VARIANT_COPY[variant];
   const [sectionFilter, setSectionFilter] = useState<SectionFilterValue>("ALL");
   const [arrearFilter, setArrearFilter] = useState<string>("ALL");
   const [minCgpa, setMinCgpa] = useState("");
@@ -264,14 +303,14 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
   return (
     <div className="space-y-6">
       <PageHeader
-        title="NON_PLACED Students"
-        description={`Batch ${batchYear} students awaiting placement.`}
+        title={copy.title}
+        description={copy.description(batchYear)}
         actions={
           <>
-            <ImportButton sheet="NON_PLACED" label="Import NON_PLACED" />
+            <ImportButton sheet={copy.importSheet} label={copy.importLabel} />
             <ExportButton
-              sheet="non-placed"
-              label="Export NON_PLACED sheet"
+              sheet={copy.exportSheet}
+              label={copy.exportLabel}
               params={{
                 section: sectionFilter,
                 minCgpa: minCgpa || undefined,
@@ -294,16 +333,16 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard
-            title="Total Awaiting"
+            title={copy.totalTitle}
             value={students.length}
             subtitle={`Batch ${batchYear}`}
             icon={Users}
             tone="blue"
           />
           <StatCard
-            title="Non-Placed"
+            title={copy.poolTitle}
             value={students.length}
-            subtitle="Active pool"
+            subtitle={copy.poolSubtitle}
             icon={Clock}
             tone="orange"
           />
@@ -321,7 +360,7 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
         <CardHeader className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <CardTitle className="text-base font-bold tracking-tight">
-              Eligible & Awaiting Students
+              {copy.cardTitle}
             </CardTitle>
             <CardDescription>
               Filter by section, CGPA range, or arrear status.
@@ -380,14 +419,14 @@ export function NonPlacedView({ students, canDelete, batchYear }: NonPlacedViewP
             </Select>
           </>
         }
-        emptyTitle="No non-placed students match these filters"
-        emptyDescription="Add a student or import the NON_PLACED Excel sheet."
+        emptyTitle={copy.emptyTitle}
+        emptyDescription={copy.emptyDescription}
       />
         </CardContent>
       </Card>
 
       {isAddOpen && (
-        <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus="non_placed" />
+        <StudentFormDialog open={isAddOpen} onOpenChange={setIsAddOpen} defaultStatus={variant} />
       )}
 
       {editingStudent && (

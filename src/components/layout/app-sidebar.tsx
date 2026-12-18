@@ -16,6 +16,7 @@ import {
   Users,
   UserX,
   type LucideIcon,
+  Languages,
 } from "lucide-react";
 import {
   Sidebar,
@@ -47,6 +48,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { label: "PLACED", href: "/placed", icon: BriefcaseBusiness },
   { label: "NON_PLACED", href: "/non-placed", icon: Users },
   { label: "NOT_INTERESTED", href: "/not-interested", icon: UserX },
+  { label: "Japanese Training", href: "/japanese-training", icon: Languages },
   { label: "CGPA", href: "/cgpa", icon: GraduationCap },
   { label: "Excel Import / Export", href: "/imports", icon: FileSpreadsheet },
 ];

@@ -6,12 +6,14 @@ export const PLACEMENT_STATUSES = [
   "non_placed",
   "interested",
   "not_interested",
+  "japanese_training",
 ] as const;
 export type PlacementStatus = (typeof PLACEMENT_STATUSES)[number];
 
 export const SELECTABLE_PLACEMENT_STATUSES = [
   "placed",
   "non_placed",
+  "japanese_training",
   "not_interested",
 ] as const;
 
@@ -50,6 +52,13 @@ export const STATUS_META: Record<PlacementStatus, StatusStyleMeta> = {
       "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300",
     dotClassName: "bg-slate-500",
     chartColor: "#64748b",
+  },
+  japanese_training: {
+    label: "Japanese Training",
+    badgeClassName:
+      "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+    dotClassName: "bg-rose-500",
+    chartColor: "#e11d48",
   },
 };
 

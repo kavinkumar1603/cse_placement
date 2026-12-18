@@ -189,15 +189,36 @@ export function normalizePackage(value: unknown): {
 
   const cleaned = raw.replace(/,/g, "");
 
-  // 1. Prefer explicit annual CTC / LPA / Lakhs value (handles e.g. "89K per Month(INTERNSHIP) / 44L CTC", "40K per Month/15 LPA", "7.5k per month(intern) / 4 CTC")
+  // 1. An explicit annual figure wins: a number directly followed by CTC / LPA
+  //    (optionally "L"/"lakh" in between), wherever it appears. Handles
+  //    "89K per Month(INTERNSHIP) / 44L CTC", "1.25L per Month / 60 CTC",
+  //    "40K per Month/15 LPA" and "35000 per month/8-12L CTC" (upper bound).
   const ctcMatch = cleaned.match(
-    /(\d+(?:\.\d+)?)\s*(?:lpa|lac|lakh|l\b(?:\s*ctc)?|ctc\b)/i
+    /(\d+(?:\.\d+)?)\s*(?:l\b|lakhs?\b|lacs?\b)?\s*(?:ctc|lpa)\b/i
   );
   if (ctcMatch) {
     return { amount: Number(ctcMatch[1]), unit: "LPA", raw };
   }
 
-  // 2. Handle "K" (thousands / monthly stipend, e.g. "15k per Month", "89K") as INR, never LPA
+  // 2. Monthly stipend only ("40K per Month", "1,10,000 per month(INTERNSHIP)",
+  //    "1.1L per month"): stored as Stipend/mo in rupees, never as an annual package.
+  if (/per\s*month|\/\s*month|\bmonthly\b|\bp\.?\s*m\.?(?![a-z])/i.test(cleaned)) {
+    const stipendMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*(k\b|l\b|lakhs?\b|lacs?\b)?/i);
+    if (stipendMatch) {
+      const base = Number(stipendMatch[1]);
+      const suffix = (stipendMatch[2] ?? "").toLowerCase();
+      const multiplier = suffix === "k" ? 1000 : suffix ? 100000 : 1;
+      return { amount: Number((base * multiplier).toFixed(2)), unit: "Stipend/mo", raw };
+    }
+  }
+
+  // 3. Lakhs without CTC/LPA keyword ("4.5 Lakhs", "6L")
+  const lakhMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*(?:l\b|lakhs?\b|lacs?\b)/i);
+  if (lakhMatch) {
+    return { amount: Number(lakhMatch[1]), unit: "LPA", raw };
+  }
+
+  // 4. "K" without a period (e.g. "450K") is a rupee amount, never LPA
   const kMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*k\b/i);
   if (kMatch) {
     const numInr = Number((Number(kMatch[1]) * 1000).toFixed(2));

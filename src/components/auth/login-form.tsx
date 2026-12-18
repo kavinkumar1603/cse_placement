@@ -77,7 +77,7 @@ export function LoginForm() {
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="email" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Label htmlFor="email">
             Staff Email
           </Label>
           <div className="relative">
@@ -90,19 +90,19 @@ export function LoginForm() {
               type="email"
               autoComplete="email"
               placeholder="faculty@sece.ac.in"
-              className="h-11 rounded-xl border-border/80 bg-[#f8f9fc] pl-10 text-sm transition-colors focus:bg-white"
+              className="h-11 rounded-lg border-border/80 bg-[#f8f9fc] pl-10 text-sm transition-colors focus:bg-white"
               aria-invalid={Boolean(errors.email)}
               disabled={isPending}
               {...register("email")}
             />
           </div>
           {errors.email && (
-            <p className="text-xs font-medium text-destructive">{errors.email.message}</p>
+            <p role="alert" className="text-xs font-medium text-destructive">{errors.email.message}</p>
           )}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="password" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Label htmlFor="password">
             Password
           </Label>
           <div className="relative">
@@ -115,7 +115,7 @@ export function LoginForm() {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               placeholder="Enter your password"
-              className="h-11 rounded-xl border-border/80 bg-[#f8f9fc] pl-10 pr-10 text-sm transition-colors focus:bg-white"
+              className="h-11 rounded-lg border-border/80 bg-[#f8f9fc] pl-10 pr-10 text-sm transition-colors focus:bg-white"
               aria-invalid={Boolean(errors.password)}
               disabled={isPending}
               {...register("password")}
@@ -136,13 +136,13 @@ export function LoginForm() {
             </button>
           </div>
           {errors.password && (
-            <p className="text-xs font-medium text-destructive">{errors.password.message}</p>
+            <p role="alert" className="text-xs font-medium text-destructive">{errors.password.message}</p>
           )}
         </div>
 
         <Button
           type="submit"
-          className="mt-2 h-11 w-full rounded-xl bg-[#7367f0] text-sm font-semibold text-white shadow-sm shadow-[#7367f0]/25 transition-all hover:bg-[#6256e5]"
+          className="mt-2 h-11 w-full rounded-lg bg-[#7367f0] text-sm font-semibold text-white shadow-sm shadow-[#7367f0]/25 transition-all hover:bg-[#6256e5]"
           disabled={isPending}
         >
           {isPending ? (

@@ -35,7 +35,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ImportableSheetType } from "@/lib/excel/sheet-config";
+import {
+  IMPORTABLE_SHEET_TYPES,
+  SHEET_LABELS,
+  type ImportableSheetType,
+} from "@/lib/excel/sheet-config";
 import type { ImportHistoryItem, ImportPreviewResult } from "@/services/import.service";
 
 interface ImportsViewProps {
@@ -45,12 +49,7 @@ interface ImportsViewProps {
   initialSheetType?: ImportableSheetType;
 }
 
-const IMPORTABLE_SHEETS: ImportableSheetType[] = [
-  "NON_PLACED",
-  "NOT_INTERESTED",
-  "PLACED",
-  "CGPA",
-];
+const IMPORTABLE_SHEETS: readonly ImportableSheetType[] = IMPORTABLE_SHEET_TYPES;
 
 const MAX_PREVIEW_ERRORS_DISPLAY = 100;
 const MAX_CONFLICTS_DISPLAY = 100;
@@ -213,8 +212,8 @@ export function ImportsView({
             <CardHeader>
               <CardTitle className="text-base font-semibold">Upload Excel File (.xlsx)</CardTitle>
               <CardDescription>
-                Supported sheets: NON_PLACED, NOT_INTERESTED, PLACED, CGPA. STATUS and
-                STATISTICS are calculated automatically and skipped.
+                Supported sheets: {IMPORTABLE_SHEETS.map((st) => SHEET_LABELS[st]).join(", ")}.
+                STATUS and STATISTICS are calculated automatically and skipped.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -258,13 +257,13 @@ export function ImportsView({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <Label htmlFor="import-mode">Import Mode</Label>
                   <Select
                     value={mode}
                     onValueChange={(v) => setMode((v as "full" | "single") ?? "full")}
                   >
-                    <SelectTrigger id="import-mode">
+                    <SelectTrigger id="import-mode" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -275,19 +274,19 @@ export function ImportsView({
                 </div>
 
                 {mode === "single" && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <Label htmlFor="single-sheet-type">Target Sheet</Label>
                     <Select
                       value={sheetType}
                       onValueChange={(v) => setSheetType((v as ImportableSheetType) ?? "NON_PLACED")}
                     >
-                      <SelectTrigger id="single-sheet-type">
+                      <SelectTrigger id="single-sheet-type" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {IMPORTABLE_SHEETS.map((st) => (
                           <SelectItem key={st} value={st}>
-                            {st}
+                            {SHEET_LABELS[st]}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -295,13 +294,13 @@ export function ImportsView({
                   </div>
                 )}
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <Label htmlFor="cgpa-semester">CGPA Sheet Semester</Label>
                   <Select
                     value={cgpaSemester}
                     onValueChange={(v) => setCgpaSemester(v ?? "5")}
                   >
-                    <SelectTrigger id="cgpa-semester">
+                    <SelectTrigger id="cgpa-semester" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -418,7 +417,9 @@ export function ImportsView({
                 {preview.sheetSummaries.map((s) => (
                   <Card key={s.sheetName} className="rounded-xl border shadow-xs">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-sm font-semibold">{s.sheetType}</CardTitle>
+                      <CardTitle className="text-sm font-semibold">
+                        {SHEET_LABELS[s.sheetType]}
+                      </CardTitle>
                       <CardDescription className="text-xs">Sheet: {s.sheetName}</CardDescription>
                     </CardHeader>
                     <CardContent className="flex items-center justify-between text-sm">
@@ -534,12 +535,13 @@ export function ImportsView({
                     {preview.conflicts.unmatchedStudents.length > 0 && (
                       <div className="space-y-1">
                         <h4 className="font-medium text-amber-700 dark:text-amber-400">
-                          Unmatched CGPA Students ({preview.conflicts.unmatchedStudents.length})
+                          Unmatched Students ({preview.conflicts.unmatchedStudents.length})
                         </h4>
                         <ul className="list-disc pl-5 text-xs text-muted-foreground">
                           {preview.conflicts.unmatchedStudents.slice(0, 15).map((u) => (
                             <li key={`${u.rowNumber}-${u.rollNo}`}>
-                              Row {u.rowNumber}: {u.rollNo} ({u.studentName}) — not found in batch
+                              {u.sheetName} row {u.rowNumber}: {u.rollNo}
+                              {u.studentName ? ` (${u.studentName})` : ""} — not found in batch
                             </li>
                           ))}
                         </ul>

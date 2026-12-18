@@ -48,6 +48,7 @@ export async function updateSemesterRecordAction(
     revalidatePath("/cgpa");
     revalidatePath("/non-placed");
     revalidatePath("/not-interested");
+    revalidatePath("/japanese-training");
     return { success: true, data: saved };
   } catch (err) {
     return {

@@ -4,7 +4,7 @@ import { escapeLikePattern } from "@/lib/security/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
 import type { Database } from "@/types/database";
-import { UserFacingError } from "@/lib/errors";
+import { dbFailure, UserFacingError } from "@/lib/errors";
 
 export interface CompanyStatisticRow {
   companyId: string;
@@ -306,7 +306,7 @@ export async function createCompany(
     .single();
 
   if (error || !data) {
-    throw new UserFacingError("Unable to create company.");
+    throw dbFailure(error, "Unable to create company.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -352,7 +352,7 @@ export async function updateCompany(
     .single();
 
   if (error || !data) {
-    throw new UserFacingError("Unable to update company.");
+    throw dbFailure(error, "Unable to update company.");
   }
 
   await supabase.from("audit_logs").insert({

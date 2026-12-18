@@ -2,15 +2,31 @@ export const MAX_EXCEL_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_EXCEL_ROWS_PER_SHEET = 2000;
 export const MAX_EXCEL_TOTAL_ROWS = 5000;
 
-export type ImportableSheetType = "NON_PLACED" | "NOT_INTERESTED" | "PLACED" | "CGPA";
-export type KnownSheetType = ImportableSheetType | "STATUS" | "STATISTICS";
-
-export const IMPORT_SHEET_ORDER: readonly ImportableSheetType[] = [
+export const IMPORTABLE_SHEET_TYPES = [
   "NON_PLACED",
   "NOT_INTERESTED",
+  "JAPANESE_TRAINING",
   "PLACED",
   "CGPA",
-];
+  "COMPANY_ROUND_SHEET",
+] as const;
+export type ImportableSheetType = (typeof IMPORTABLE_SHEET_TYPES)[number];
+export type KnownSheetType = ImportableSheetType | "STATUS" | "STATISTICS";
+
+/** Students must exist before CGPA and round results can be matched to them. */
+export const IMPORT_SHEET_ORDER: readonly ImportableSheetType[] = IMPORTABLE_SHEET_TYPES;
+
+export const SHEET_LABELS: Record<ImportableSheetType, string> = {
+  NON_PLACED: "NON_PLACED",
+  NOT_INTERESTED: "NOT_INTERESTED",
+  JAPANESE_TRAINING: "Japanese training",
+  PLACED: "PLACED",
+  CGPA: "CGPA",
+  COMPANY_ROUND_SHEET: "Company round Sheet",
+};
+
+/** Rows scanned when looking for a sheet's header row (title blocks vary). */
+const HEADER_SCAN_ROWS = 15;
 
 export interface SheetConfig {
   type: KnownSheetType;
@@ -90,6 +106,28 @@ export const SHEET_CONFIGS: Record<KnownSheetType, SheetConfig> = {
       address: ["address", "permanentaddress"],
     },
   },
+  JAPANESE_TRAINING: {
+    type: "JAPANESE_TRAINING",
+    headerRow: 1,
+    importable: true,
+    aliases: ["japanesetraining", "japanese training", "japanese"],
+    columnAliases: {}, // filled from NON_PLACED below (identical layout)
+  },
+  COMPANY_ROUND_SHEET: {
+    type: "COMPANY_ROUND_SHEET",
+    headerRow: 1,
+    importable: true,
+    aliases: ["companyroundsheet", "company round sheet", "roundsheet", "companyrounds"],
+    columnAliases: {
+      serialNo: ["sno", "slno", "serialno", "sno."],
+      status: ["statusnonplacedplacednotinterested", "status", "placementstatus"],
+      rollNo: ["rollno", "rollnumber"],
+      name: ["namewithinitialaftername", "studentname", "name"],
+      dept: ["dept", "department", "class", "section"],
+      gender: ["gender", "sex"],
+      registerNo: ["registerno", "regno", "registernumber"],
+    },
+  },
   PLACED: {
     type: "PLACED",
     headerRow: 5,
@@ -127,6 +165,8 @@ export const SHEET_CONFIGS: Record<KnownSheetType, SheetConfig> = {
     },
   },
 };
+
+SHEET_CONFIGS.JAPANESE_TRAINING.columnAliases = SHEET_CONFIGS.NON_PLACED.columnAliases;
 
 export function matchSheetType(sheetName: string): KnownSheetType | null {
   const normalized = normalizeToken(sheetName);
@@ -172,4 +212,28 @@ export function resolveHeaderMap(
   });
 
   return map;
+}
+
+/**
+ * Finds the header row of an importable sheet: the row within the first
+ * HEADER_SCAN_ROWS that matches the most known column names. Falls back to
+ * the configured row, so both titled sheets (header on row 5) and bare sheets
+ * (header on row 1) import correctly.
+ */
+export function detectHeaderRowIndex(
+  sheetType: ImportableSheetType,
+  matrix: unknown[][]
+): number {
+  const fallback = SHEET_CONFIGS[sheetType].headerRow - 1;
+  let bestIdx = fallback;
+  let bestScore = 1;
+  const limit = Math.min(matrix.length, HEADER_SCAN_ROWS);
+  for (let i = 0; i < limit; i++) {
+    const score = Object.keys(resolveHeaderMap(sheetType, matrix[i] ?? [])).length;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }

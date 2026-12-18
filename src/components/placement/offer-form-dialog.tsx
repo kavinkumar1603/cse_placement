@@ -203,7 +203,7 @@ export function OfferFormDialog({
                   onValueChange={(val) => field.onChange(val)}
                   disabled={isPending || isEdit}
                 >
-                  <SelectTrigger id="offer-student">
+                  <SelectTrigger id="offer-student" className="w-full">
                     <SelectValue placeholder="Select student" />
                   </SelectTrigger>
                   <SelectContent>
@@ -217,12 +217,12 @@ export function OfferFormDialog({
               )}
             />
             {errors.studentId && (
-              <p className="text-xs text-destructive">{errors.studentId.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.studentId.message}</p>
             )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="offer-company">Company *</Label>
               <Controller
                 control={control}
@@ -233,7 +233,7 @@ export function OfferFormDialog({
                     onValueChange={(val) => field.onChange(val)}
                     disabled={isPending}
                   >
-                    <SelectTrigger id="offer-company">
+                    <SelectTrigger id="offer-company" className="w-full">
                       <SelectValue placeholder="Select company" />
                     </SelectTrigger>
                     <SelectContent>
@@ -248,26 +248,27 @@ export function OfferFormDialog({
                 )}
               />
               {errors.companyId && (
-                <p className="text-xs text-destructive">{errors.companyId.message}</p>
+                <p role="alert" className="text-xs font-medium text-destructive">{errors.companyId.message}</p>
               )}
             </div>
 
             {selectedCompanyId === CREATE_NEW_COMPANY && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="new-company-name">New Company Name *</Label>
                 <Input
                   id="new-company-name"
                   placeholder="e.g. Zoho Corporation"
                   disabled={isPending}
+                  aria-invalid={errors.newCompanyName ? true : undefined}
                   {...register("newCompanyName")}
                 />
                 {errors.newCompanyName && (
-                  <p className="text-xs text-destructive">{errors.newCompanyName.message}</p>
+                  <p role="alert" className="text-xs font-medium text-destructive">{errors.newCompanyName.message}</p>
                 )}
               </div>
             )}
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="offer-type">Offer Type *</Label>
               <Controller
                 control={control}
@@ -278,7 +279,7 @@ export function OfferFormDialog({
                     onValueChange={(val) => field.onChange(val)}
                     disabled={isPending}
                   >
-                    <SelectTrigger id="offer-type">
+                    <SelectTrigger id="offer-type" className="w-full">
                       <SelectValue placeholder="Select offer type" />
                     </SelectTrigger>
                     <SelectContent>
@@ -293,13 +294,15 @@ export function OfferFormDialog({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="offer-package">Package Amount</Label>
               <div className="flex gap-2">
                 <Input
                   id="offer-package"
+                  inputMode="decimal"
                   placeholder="e.g. 6.5"
                   disabled={isPending}
+                  aria-invalid={errors.packageAmount ? true : undefined}
                   {...register("packageAmount")}
                 />
                 <Controller
@@ -311,7 +314,7 @@ export function OfferFormDialog({
                       onValueChange={(val) => field.onChange(val)}
                       disabled={isPending}
                     >
-                      <SelectTrigger className="w-32" aria-label="Package unit">
+                      <SelectTrigger className="w-32 shrink-0" aria-label="Package unit">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -326,11 +329,11 @@ export function OfferFormDialog({
                 />
               </div>
               {errors.packageAmount && (
-                <p className="text-xs text-destructive">{errors.packageAmount.message}</p>
+                <p role="alert" className="text-xs font-medium text-destructive">{errors.packageAmount.message}</p>
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="offer-date">Offer Date</Label>
               <Input id="offer-date" type="date" disabled={isPending} {...register("offerDate")} />
             </div>
@@ -339,11 +342,12 @@ export function OfferFormDialog({
           <Separator />
 
           <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Internship Details (Optional)
+            <h4 className="text-sm font-semibold text-foreground">
+              Internship Details{" "}
+              <span className="font-normal text-muted-foreground">(optional)</span>
             </h4>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="intern-duration">Internship Duration</Label>
                 <Input
                   id="intern-duration"
@@ -352,7 +356,7 @@ export function OfferFormDialog({
                   {...register("internshipDuration")}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="intern-stipend">Stipend</Label>
                 <Input
                   id="intern-stipend"
@@ -361,11 +365,11 @@ export function OfferFormDialog({
                   {...register("stipend")}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="intern-start">Starting On</Label>
                 <Input id="intern-start" type="date" disabled={isPending} {...register("startDate")} />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="intern-end">Ending Date</Label>
                 <Input id="intern-end" type="date" disabled={isPending} {...register("endDate")} />
               </div>

@@ -1,27 +1,43 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SECTIONS, type Section } from "@/constants";
+import { SECTIONS, type PlacementStatus, type Section } from "@/constants";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
+/**
+ * Mirrors the STATUS sheet of the placement workbook:
+ *   Section | Placed | Non Placed | Interested | Japanese training | Not Interested | Strength
+ * where Interested = Strength - Not Interested and
+ *       Percentage = Placed / Interested.
+ *
+ * `nonPlaced` here is the raw `non_placed` status; students flagged
+ * "interested" in the NON_PLACED sheet are reported separately in `interested`
+ * and are shown together with non-placed students in the portal.
+ */
 export interface SectionSummaryRow {
   section: Section;
   placed: number;
   nonPlaced: number;
   interested: number;
   notInterested: number;
+  japaneseTraining: number;
   totalStrength: number;
 }
 
 export interface SectionSummaryResult {
   rows: SectionSummaryRow[];
-  totals: {
-    placed: number;
-    nonPlaced: number;
-    interested: number;
-    notInterested: number;
-    totalStrength: number;
-  };
+  totals: Omit<SectionSummaryRow, "section">;
+}
+
+/** STATUS sheet "CATEGORY" table: student category (A/B/C) by outcome. */
+export interface CategorySummaryRow {
+  category: string;
+  placed: number;
+  /** non_placed + interested */
+  nonPlaced: number;
+  japaneseTraining: number;
+  notInterested: number;
+  total: number;
 }
 
 export interface PlacementOverviewData {
@@ -30,6 +46,7 @@ export interface PlacementOverviewData {
   nonPlacedCount: number;
   interestedCount: number;
   notInterestedCount: number;
+  japaneseTrainingCount: number;
   totalOffers: number;
   totalCompanies: number;
   missingStatus: number;
@@ -38,7 +55,92 @@ export interface PlacementOverviewData {
 export interface PlacementPercentageData {
   placedCount: number;
   totalStrength: number;
+  /** Students who want placement: Strength - Not Interested ("Interested" in the STATUS sheet). */
+  interestedPool: number;
   percentage: number;
+}
+
+export interface DashboardSummaryBundle {
+  summary: SectionSummaryResult;
+  overview: PlacementOverviewData;
+  percentageData: PlacementPercentageData;
+  categories: CategorySummaryRow[];
+}
+
+const EMPTY_TOTALS: SectionSummaryResult["totals"] = {
+  placed: 0,
+  nonPlaced: 0,
+  interested: 0,
+  notInterested: 0,
+  japaneseTraining: 0,
+  totalStrength: 0,
+};
+
+/** Placed / (Strength - Not Interested), as in the STATUS sheet. */
+export function computePlacementPercentage(
+  overview: Pick<PlacementOverviewData, "placedCount" | "totalStudents"> &
+    Partial<Pick<PlacementOverviewData, "notInterestedCount">>
+): PlacementPercentageData {
+  const { placedCount, totalStudents } = overview;
+  const interestedPool = Math.max(0, totalStudents - (overview.notInterestedCount ?? 0));
+  return {
+    placedCount,
+    totalStrength: totalStudents,
+    interestedPool,
+    percentage:
+      interestedPool === 0 ? 0 : Number(((placedCount / interestedPool) * 100).toFixed(2)),
+  };
+}
+
+/**
+ * Sections with students, in A-D order. When the batch is empty every
+ * section is listed so the table is not blank.
+ */
+function buildSectionSummary(bySection: Map<Section, SectionSummaryRow>): SectionSummaryResult {
+  const all = SECTIONS.map(
+    (section) => bySection.get(section) ?? { section, ...EMPTY_TOTALS }
+  );
+  const populated = all.filter((row) => row.totalStrength > 0);
+  const rows = populated.length > 0 ? populated : all;
+  const totals = rows.reduce(
+    (acc, row) => ({
+      placed: acc.placed + row.placed,
+      nonPlaced: acc.nonPlaced + row.nonPlaced,
+      interested: acc.interested + row.interested,
+      notInterested: acc.notInterested + row.notInterested,
+      japaneseTraining: acc.japaneseTraining + row.japaneseTraining,
+      totalStrength: acc.totalStrength + row.totalStrength,
+    }),
+    { ...EMPTY_TOTALS }
+  );
+  return { rows, totals };
+}
+
+function buildOverview(counts: {
+  totalStudents: number;
+  placedCount: number;
+  nonPlacedCount: number;
+  interestedCount: number;
+  notInterestedCount: number;
+  japaneseTrainingCount: number;
+  totalOffers: number;
+  totalCompanies: number;
+}): PlacementOverviewData {
+  const accounted =
+    counts.placedCount +
+    counts.nonPlacedCount +
+    counts.interestedCount +
+    counts.notInterestedCount +
+    counts.japaneseTrainingCount;
+  return { ...counts, missingStatus: Math.max(0, counts.totalStudents - accounted) };
+}
+
+function sortCategories(rows: CategorySummaryRow[]): CategorySummaryRow[] {
+  return [...rows].sort((a, b) => {
+    if (a.category === "Unspecified") return 1;
+    if (b.category === "Unspecified") return -1;
+    return a.category.localeCompare(b.category);
+  });
 }
 
 export async function getSectionSummary(
@@ -48,23 +150,10 @@ export async function getSectionSummary(
   const supabase = supabaseClient ?? (await createClient());
   const { data, error } = await supabase
     .from("placement_section_summary")
-    .select(
-      "section, placed_count, non_placed_count, interested_count, not_interested_count, total_strength"
-    )
+    .select("*")
     .eq("batch_id", batchId);
 
   const bySection = new Map<Section, SectionSummaryRow>();
-  for (const section of SECTIONS) {
-    bySection.set(section, {
-      section,
-      placed: 0,
-      nonPlaced: 0,
-      interested: 0,
-      notInterested: 0,
-      totalStrength: 0,
-    });
-  }
-
   if (!error && data) {
     for (const item of data) {
       if (!item.section) continue;
@@ -74,24 +163,12 @@ export async function getSectionSummary(
         nonPlaced: item.non_placed_count ?? 0,
         interested: item.interested_count ?? 0,
         notInterested: item.not_interested_count ?? 0,
+        japaneseTraining: item.japanese_training_count ?? 0,
         totalStrength: item.total_strength ?? 0,
       });
     }
   }
-
-  const rows = SECTIONS.map((section) => bySection.get(section)!);
-  const totals = rows.reduce(
-    (acc, row) => ({
-      placed: acc.placed + row.placed,
-      nonPlaced: acc.nonPlaced + row.nonPlaced,
-      interested: acc.interested + row.interested,
-      notInterested: acc.notInterested + row.notInterested,
-      totalStrength: acc.totalStrength + row.totalStrength,
-    }),
-    { placed: 0, nonPlaced: 0, interested: 0, notInterested: 0, totalStrength: 0 }
-  );
-
-  return { rows, totals };
+  return buildSectionSummary(bySection);
 }
 
 export async function getOverview(
@@ -101,59 +178,79 @@ export async function getOverview(
   const supabase = supabaseClient ?? (await createClient());
   const { data, error } = await supabase
     .from("placement_overview")
-    .select(
-      "total_students, placed_count, non_placed_count, interested_count, not_interested_count, total_offers, total_companies"
-    )
+    .select("*")
     .eq("batch_id", batchId)
     .maybeSingle();
 
-  if (error || !data) {
-    return {
-      totalStudents: 0,
-      placedCount: 0,
-      nonPlacedCount: 0,
-      interestedCount: 0,
-      notInterestedCount: 0,
-      totalOffers: 0,
-      totalCompanies: 0,
-      missingStatus: 0,
-    };
+  return buildOverview({
+    totalStudents: (!error && data?.total_students) || 0,
+    placedCount: (!error && data?.placed_count) || 0,
+    nonPlacedCount: (!error && data?.non_placed_count) || 0,
+    interestedCount: (!error && data?.interested_count) || 0,
+    notInterestedCount: (!error && data?.not_interested_count) || 0,
+    japaneseTrainingCount: (!error && data?.japanese_training_count) || 0,
+    totalOffers: (!error && data?.total_offers) || 0,
+    totalCompanies: (!error && data?.total_companies) || 0,
+  });
+}
+
+/** Category breakdown computed directly (used when the summary RPC predates migration 010). */
+export async function getCategorySummary(
+  batchId: string,
+  supabaseClient?: SupabaseClient<Database>
+): Promise<CategorySummaryRow[]> {
+  const supabase = supabaseClient ?? (await createClient());
+  const { data, error } = await supabase
+    .from("students")
+    .select("category, student_status(status)")
+    .eq("batch_id", batchId);
+  if (error || !data) return [];
+
+  const byCategory = new Map<string, CategorySummaryRow>();
+  for (const row of data) {
+    const category = row.category?.trim().toUpperCase() || "Unspecified";
+    const st = Array.isArray(row.student_status) ? row.student_status[0] : row.student_status;
+    const status = (st?.status ?? null) as PlacementStatus | null;
+    const entry =
+      byCategory.get(category) ??
+      { category, placed: 0, nonPlaced: 0, japaneseTraining: 0, notInterested: 0, total: 0 };
+    entry.total += 1;
+    if (status === "placed") entry.placed += 1;
+    else if (status === "non_placed" || status === "interested") entry.nonPlaced += 1;
+    else if (status === "japanese_training") entry.japaneseTraining += 1;
+    else if (status === "not_interested") entry.notInterested += 1;
+    byCategory.set(category, entry);
   }
-
-  const totalStudents = data.total_students ?? 0;
-  const placedCount = data.placed_count ?? 0;
-  const nonPlacedCount = data.non_placed_count ?? 0;
-  const interestedCount = data.interested_count ?? 0;
-  const notInterestedCount = data.not_interested_count ?? 0;
-  const accounted = placedCount + nonPlacedCount + interestedCount + notInterestedCount;
-
-  return {
-    totalStudents,
-    placedCount,
-    nonPlacedCount,
-    interestedCount,
-    notInterestedCount,
-    totalOffers: data.total_offers ?? 0,
-    totalCompanies: data.total_companies ?? 0,
-    missingStatus: Math.max(0, totalStudents - accounted),
-  };
+  return sortCategories(Array.from(byCategory.values()));
 }
 
-export interface DashboardSummaryBundle {
-  summary: SectionSummaryResult;
-  overview: PlacementOverviewData;
-  percentageData: PlacementPercentageData;
-}
-
-export function computePlacementPercentage(
-  overview: Pick<PlacementOverviewData, "placedCount" | "totalStudents">
-): PlacementPercentageData {
-  const { placedCount, totalStudents } = overview;
-  return {
-    placedCount,
-    totalStrength: totalStudents,
-    percentage:
-      totalStudents === 0 ? 0 : Number(((placedCount / totalStudents) * 100).toFixed(2)),
+interface DashboardRpcPayload {
+  sections?: Array<{
+    section?: Section;
+    placed?: number;
+    nonPlaced?: number;
+    interested?: number;
+    notInterested?: number;
+    japaneseTraining?: number;
+    totalStrength?: number;
+  }>;
+  categories?: Array<{
+    category?: string;
+    placed?: number;
+    nonPlaced?: number;
+    japaneseTraining?: number;
+    notInterested?: number;
+    total?: number;
+  }>;
+  overview?: {
+    totalStudents?: number;
+    placedCount?: number;
+    nonPlacedCount?: number;
+    interestedCount?: number;
+    notInterestedCount?: number;
+    japaneseTrainingCount?: number;
+    totalOffers?: number;
+    totalCompanies?: number;
   };
 }
 
@@ -175,38 +272,9 @@ async function fetchDashboardSummaryWithClient(
   }
 
   if (!error && data && typeof data === "object" && !Array.isArray(data)) {
-    const payload = data as {
-      sections?: Array<{
-        section?: Section;
-        placed?: number;
-        nonPlaced?: number;
-        interested?: number;
-        notInterested?: number;
-        totalStrength?: number;
-      }>;
-      overview?: {
-        totalStudents?: number;
-        placedCount?: number;
-        nonPlacedCount?: number;
-        interestedCount?: number;
-        notInterestedCount?: number;
-        totalOffers?: number;
-        totalCompanies?: number;
-      };
-    };
+    const payload = data as DashboardRpcPayload;
 
     const bySection = new Map<Section, SectionSummaryRow>();
-    for (const section of SECTIONS) {
-      bySection.set(section, {
-        section,
-        placed: 0,
-        nonPlaced: 0,
-        interested: 0,
-        notInterested: 0,
-        totalStrength: 0,
-      });
-    }
-
     for (const item of payload.sections ?? []) {
       if (!item.section) continue;
       bySection.set(item.section, {
@@ -215,61 +283,55 @@ async function fetchDashboardSummaryWithClient(
         nonPlaced: Number(item.nonPlaced ?? 0),
         interested: Number(item.interested ?? 0),
         notInterested: Number(item.notInterested ?? 0),
+        japaneseTraining: Number(item.japaneseTraining ?? 0),
         totalStrength: Number(item.totalStrength ?? 0),
       });
     }
 
-    const rows = SECTIONS.map((section) => bySection.get(section)!);
-    const totals = rows.reduce(
-      (acc, row) => ({
-        placed: acc.placed + row.placed,
-        nonPlaced: acc.nonPlaced + row.nonPlaced,
-        interested: acc.interested + row.interested,
-        notInterested: acc.notInterested + row.notInterested,
-        totalStrength: acc.totalStrength + row.totalStrength,
-      }),
-      { placed: 0, nonPlaced: 0, interested: 0, notInterested: 0, totalStrength: 0 }
-    );
-
     const ov = payload.overview ?? {};
-    const totalStudents = Number(ov.totalStudents ?? 0);
-    const placedCount = Number(ov.placedCount ?? 0);
-    const nonPlacedCount = Number(ov.nonPlacedCount ?? 0);
-    const interestedCount = Number(ov.interestedCount ?? 0);
-    const notInterestedCount = Number(ov.notInterestedCount ?? 0);
-    const accounted = placedCount + nonPlacedCount + interestedCount + notInterestedCount;
-
-    const overview: PlacementOverviewData = {
-      totalStudents,
-      placedCount,
-      nonPlacedCount,
-      interestedCount,
-      notInterestedCount,
+    const overview = buildOverview({
+      totalStudents: Number(ov.totalStudents ?? 0),
+      placedCount: Number(ov.placedCount ?? 0),
+      nonPlacedCount: Number(ov.nonPlacedCount ?? 0),
+      interestedCount: Number(ov.interestedCount ?? 0),
+      notInterestedCount: Number(ov.notInterestedCount ?? 0),
+      japaneseTrainingCount: Number(ov.japaneseTrainingCount ?? 0),
       totalOffers: Number(ov.totalOffers ?? 0),
       totalCompanies: Number(ov.totalCompanies ?? 0),
-      missingStatus: Math.max(0, totalStudents - accounted),
-    };
+    });
+
+    const categories = payload.categories
+      ? sortCategories(
+          payload.categories.map((c) => ({
+            category: c.category || "Unspecified",
+            placed: Number(c.placed ?? 0),
+            nonPlaced: Number(c.nonPlaced ?? 0),
+            japaneseTraining: Number(c.japaneseTraining ?? 0),
+            notInterested: Number(c.notInterested ?? 0),
+            total: Number(c.total ?? 0),
+          }))
+        )
+      : await getCategorySummary(batchId, supabase);
 
     return {
-      summary: { rows, totals },
+      summary: buildSectionSummary(bySection),
       overview,
       percentageData: computePlacementPercentage(overview),
+      categories,
     };
   }
 
-  if (error && !isMissingRpcError(error)) {
-    // Fall through to standard queries if unexpected RPC issue occurs
-  }
-
-  const [summary, overview] = await Promise.all([
+  const [summary, overview, categories] = await Promise.all([
     getSectionSummary(batchId, supabase),
     getOverview(batchId, supabase),
+    getCategorySummary(batchId, supabase),
   ]);
 
   return {
     summary,
     overview,
     percentageData: computePlacementPercentage(overview),
+    categories,
   };
 }
 

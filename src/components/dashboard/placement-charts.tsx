@@ -46,6 +46,11 @@ export function PlacementCharts({
       color: STATUS_META.non_placed.chartColor,
     },
     {
+      name: STATUS_META.japanese_training.label,
+      value: overview.japaneseTrainingCount,
+      color: STATUS_META.japanese_training.chartColor,
+    },
+    {
       name: STATUS_META.not_interested.label,
       value: overview.notInterestedCount,
       color: STATUS_META.not_interested.chartColor,
@@ -57,11 +62,11 @@ export function PlacementCharts({
       <Card className="rounded-2xl border border-border bg-white shadow-xs lg:col-span-7">
         <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
           <div>
-            <CardTitle className="text-sm font-semibold text-muted-foreground">
-              Placement Trend Summary
+            <CardTitle className="text-base font-bold tracking-tight">
+              Section-wise Placement
             </CardTitle>
             <div className="mt-1 flex items-baseline gap-2.5">
-              <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
+              <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {percentage}%
               </span>
               <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-600">

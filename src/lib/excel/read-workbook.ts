@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { UserFacingError } from "@/lib/errors";
 import {
+  detectHeaderRowIndex,
   matchSheetType,
   MAX_EXCEL_ROWS_PER_SHEET,
   MAX_EXCEL_TOTAL_ROWS,
@@ -75,7 +76,7 @@ export function readExcelWorkbook(
       blankrows: true,
     });
 
-    const headerZeroIdx = config.headerRow - 1;
+    const headerZeroIdx = detectHeaderRowIndex(matchedType as ImportableSheetType, matrix);
     const merges = worksheet["!merges"] ?? [];
     for (const merge of merges) {
       if (merge.e.r < headerZeroIdx) continue;

@@ -1,4 +1,4 @@
-import { UserFacingError } from "@/lib/errors";
+import { dbFailure, UserFacingError } from "@/lib/errors";
 import { invalidateStaffProfileCache } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -71,7 +71,7 @@ export async function inviteStaffUser(
   if (profileError) {
     // Roll back the auth user so the invite can be retried cleanly.
     await adminClient.auth.admin.deleteUser(invited.user.id).catch(() => undefined);
-    throw new UserFacingError("Unable to create the staff profile. Please try again.");
+    throw dbFailure(profileError, "Unable to create the staff profile. Please try again.");
   }
 
   invalidateStaffProfileCache(invited.user.id);
@@ -131,7 +131,7 @@ export async function createStaffUser(
 
   if (profileError) {
     await adminClient.auth.admin.deleteUser(created.user.id).catch(() => undefined);
-    throw new UserFacingError("User created in Auth, but failed to create staff profile.");
+    throw dbFailure(profileError, "User created in Auth, but failed to create staff profile.");
   }
 
   invalidateStaffProfileCache(created.user.id);
@@ -161,7 +161,7 @@ export async function setStaffActive(
     .eq("id", staffId);
 
   if (error) {
-    throw new UserFacingError("Unable to update staff status.");
+    throw dbFailure(error, "Unable to update staff status.");
   }
 
   invalidateStaffProfileCache(staffId);
@@ -191,7 +191,7 @@ export async function changeStaffRole(
     .eq("id", staffId);
 
   if (error) {
-    throw new UserFacingError("Unable to update staff role.");
+    throw dbFailure(error, "Unable to update staff role.");
   }
 
   invalidateStaffProfileCache(staffId);
@@ -237,7 +237,7 @@ export async function createBatch(batchYear: number, actorId: string): Promise<v
     .single();
 
   if (error || !data) {
-    throw new UserFacingError("Unable to create batch.");
+    throw dbFailure(error, "Unable to create batch.");
   }
 
   await supabase.from("audit_logs").insert({
@@ -263,7 +263,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
   }
 
   if (!isMissingRpcError(rpcError)) {
-    throw new UserFacingError("Unable to activate selected batch.");
+    throw dbFailure(rpcError, "Unable to activate selected batch.");
   }
 
   const { error: clearError } = await supabase
@@ -272,7 +272,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
     .eq("is_active", true);
 
   if (clearError) {
-    throw new UserFacingError("Unable to switch active batch.");
+    throw dbFailure(clearError, "Unable to switch active batch.");
   }
 
   const { error: setError } = await supabase
@@ -281,7 +281,7 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
     .eq("id", batchId);
 
   if (setError) {
-    throw new UserFacingError("Unable to activate selected batch.");
+    throw dbFailure(setError, "Unable to activate selected batch.");
   }
 
   invalidateActiveBatchCache();

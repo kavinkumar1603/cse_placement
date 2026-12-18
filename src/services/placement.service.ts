@@ -2,7 +2,7 @@ import type { Section } from "@/constants";
 import { createClient } from "@/lib/supabase/server";
 import { escapeLikePattern } from "@/lib/security/sanitize";
 import { offerFormSchema, type OfferFormInput } from "@/lib/validations/placement";
-import { UserFacingError } from "@/lib/errors";
+import { dbFailure, UserFacingError } from "@/lib/errors";
 
 export interface PlacedOfferItem {
   offerId: string;
@@ -74,7 +74,7 @@ async function resolveCompanyId(
     .single();
 
   if (error || !created) {
-    throw new UserFacingError("Unable to create company.");
+    throw dbFailure(error, "Unable to create company.");
   }
 
   return created.id;
@@ -219,7 +219,7 @@ export async function createOffer(
     .single();
 
   if (offerError || !offer) {
-    throw new UserFacingError("Unable to create placement offer.");
+    throw dbFailure(offerError, "Unable to create placement offer.");
   }
 
   const hasInternship =
@@ -323,7 +323,7 @@ export async function updateOffer(
     .eq("id", offerId);
 
   if (updateError) {
-    throw new UserFacingError("Unable to update placement offer.");
+    throw dbFailure(updateError, "Unable to update placement offer.");
   }
 
   const hasInternship =
@@ -401,7 +401,7 @@ export async function deleteOffer(offerId: string, actorId: string): Promise<voi
     .eq("id", offerId)
     .select("id");
   if (error || !deletedRows || deletedRows.length === 0) {
-    throw new UserFacingError("Unable to delete placement offer.");
+    throw dbFailure(error, "Unable to delete placement offer.");
   }
 
   const internshipIds = (linkedInternships ?? []).map((i) => i.id);

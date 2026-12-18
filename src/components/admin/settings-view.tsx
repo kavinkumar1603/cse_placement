@@ -356,37 +356,39 @@ export function SettingsView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={createUserForm.handleSubmit(onCreateUserSubmit)} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="create-name">Full Name</Label>
+            <div className="space-y-2">
+              <Label htmlFor="create-name">Full Name *</Label>
               <Input
                 id="create-name"
                 placeholder="e.g. Priya Sharma"
                 disabled={isPending}
+                aria-invalid={createUserForm.formState.errors.fullName ? true : undefined}
                 {...createUserForm.register("fullName")}
               />
               {createUserForm.formState.errors.fullName && (
-                <p className="text-xs text-destructive">
+                <p role="alert" className="text-xs font-medium text-destructive">
                   {createUserForm.formState.errors.fullName.message}
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="create-email">Email</Label>
+            <div className="space-y-2">
+              <Label htmlFor="create-email">Email *</Label>
               <Input
                 id="create-email"
                 type="email"
                 placeholder="staff@sece.ac.in"
                 disabled={isPending}
+                aria-invalid={createUserForm.formState.errors.email ? true : undefined}
                 {...createUserForm.register("email")}
               />
               {createUserForm.formState.errors.email && (
-                <p className="text-xs text-destructive">
+                <p role="alert" className="text-xs font-medium text-destructive">
                   {createUserForm.formState.errors.email.message}
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="create-password">Password</Label>
+            <div className="space-y-2">
+              <Label htmlFor="create-password">Password *</Label>
               <div className="relative">
                 <Input
                   id="create-password"
@@ -394,6 +396,7 @@ export function SettingsView({
                   placeholder="Minimum 8 characters"
                   className="pr-10"
                   disabled={isPending}
+                  aria-invalid={createUserForm.formState.errors.password ? true : undefined}
                   {...createUserForm.register("password")}
                 />
                 <button
@@ -412,13 +415,13 @@ export function SettingsView({
                 </button>
               </div>
               {createUserForm.formState.errors.password && (
-                <p className="text-xs text-destructive">
+                <p role="alert" className="text-xs font-medium text-destructive">
                   {createUserForm.formState.errors.password.message}
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="create-role">Role</Label>
+            <div className="space-y-2">
+              <Label htmlFor="create-role">Role *</Label>
               <Controller
                 control={createUserForm.control}
                 name="role"
@@ -428,7 +431,7 @@ export function SettingsView({
                     onValueChange={(val) => field.onChange(val)}
                     disabled={isPending}
                   >
-                    <SelectTrigger id="create-role">
+                    <SelectTrigger id="create-role" className="w-full">
                       <SelectValue>
                         {field.value === "admin" ? "Admin" : "Coordinator"}
                       </SelectValue>
@@ -472,27 +475,28 @@ export function SettingsView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit(onInviteSubmit)} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="invite-name">Full Name</Label>
-              <Input id="invite-name" disabled={isPending} {...register("fullName")} />
+            <div className="space-y-2">
+              <Label htmlFor="invite-name">Full Name *</Label>
+              <Input id="invite-name" disabled={isPending} aria-invalid={errors.fullName ? true : undefined} {...register("fullName")} />
               {errors.fullName && (
-                <p className="text-xs text-destructive">{errors.fullName.message}</p>
+                <p role="alert" className="text-xs font-medium text-destructive">{errors.fullName.message}</p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="invite-email">Email</Label>
+            <div className="space-y-2">
+              <Label htmlFor="invite-email">Email *</Label>
               <Input
                 id="invite-email"
                 type="email"
                 disabled={isPending}
+                aria-invalid={errors.email ? true : undefined}
                 {...register("email")}
               />
               {errors.email && (
-                <p className="text-xs text-destructive">{errors.email.message}</p>
+                <p role="alert" className="text-xs font-medium text-destructive">{errors.email.message}</p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="invite-role">Role</Label>
+            <div className="space-y-2">
+              <Label htmlFor="invite-role">Role *</Label>
               <Controller
                 control={control}
                 name="role"
@@ -502,7 +506,7 @@ export function SettingsView({
                     onValueChange={(val) => field.onChange(val)}
                     disabled={isPending}
                   >
-                    <SelectTrigger id="invite-role">
+                    <SelectTrigger id="invite-role" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -540,8 +544,8 @@ export function SettingsView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddBatch} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="batch-year">Batch Year</Label>
+            <div className="space-y-2">
+              <Label htmlFor="batch-year">Batch Year *</Label>
               <Input
                 id="batch-year"
                 type="number"

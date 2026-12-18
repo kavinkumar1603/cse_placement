@@ -13,6 +13,7 @@ import {
   Trash2,
   Users,
   UserX,
+  Languages,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteStudentsAction } from "@/app/(dashboard)/non-placed/actions";
@@ -92,9 +93,11 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
     let placed = 0;
     let nonPlaced = 0;
     let notInterested = 0;
+    let japaneseTraining = 0;
     for (const s of students) {
       if (s.status === "placed") placed += 1;
       else if (s.status === "not_interested") notInterested += 1;
+      else if (s.status === "japanese_training") japaneseTraining += 1;
       else nonPlaced += 1;
     }
     return {
@@ -102,6 +105,7 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
       placed,
       nonPlaced,
       notInterested,
+      japaneseTraining,
     };
   }, [students]);
 
@@ -324,7 +328,7 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
       />
 
       <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard
             title="Total Students"
             value={counts.total}
@@ -347,11 +351,19 @@ export function MasterDataView({ students, canDelete, batchYear }: MasterDataVie
             tone="violet"
           />
           <StatCard
+            title="Japanese Training"
+            value={counts.japaneseTraining}
+            subtitle="Japanese training track"
+            icon={Languages}
+            tone="rose"
+          />
+          <StatCard
             title="Not Interested"
             value={counts.notInterested}
             subtitle="Higher studies / other paths"
             icon={UserX}
-            tone="orange"
+            tone="slate"
+            className="sm:col-span-2 xl:col-span-1"
           />
         </div>
       </div>

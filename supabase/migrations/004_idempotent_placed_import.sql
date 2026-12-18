@@ -106,7 +106,7 @@ begin
           nullif(v_row ->> 'start_date', '')::date,
           nullif(v_row ->> 'end_date', '')::date
         );
-      end if;   a
+      end if;
     end if;
 
     select status into v_prev_status

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import type { StudentListItem } from "@/services/student.service";
 
 const formSchema = z.object({
@@ -89,29 +90,32 @@ export function EditAspirationsDialog({ student, onOpenChange }: EditAspirations
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="edit-aspirations">Aspirations</Label>
             <Input
               id="edit-aspirations"
               placeholder="e.g. Higher Studies (MS / GATE / MBA), Entrepreneurship"
               disabled={isPending}
+              aria-invalid={errors.aspirations ? true : undefined}
               {...register("aspirations")}
             />
             {errors.aspirations && (
-              <p className="text-xs text-destructive">{errors.aspirations.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.aspirations.message}</p>
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-reason">Reason / Remarks</Label>
-            <Input
+          <div className="space-y-2">
+            <Label htmlFor="edit-reason">Reason / Remarks (optional)</Label>
+            <Textarea
               id="edit-reason"
+              rows={3}
               placeholder="Optional notes on opting out of campus placements"
               disabled={isPending}
+              aria-invalid={errors.remarks ? true : undefined}
               {...register("remarks")}
             />
             {errors.remarks && (
-              <p className="text-xs text-destructive">{errors.remarks.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.remarks.message}</p>
             )}
           </div>
 

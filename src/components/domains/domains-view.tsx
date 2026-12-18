@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -478,9 +479,9 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               Create a new domain for student assignment and company drive filtering.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="domain-name">Domain Name</Label>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="domain-name">Domain Name *</Label>
               <Input
                 id="domain-name"
                 value={newDomainName}
@@ -488,10 +489,11 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
                 placeholder="e.g. Embedded Systems"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="domain-desc">Description (optional)</Label>
-              <Input
+              <Textarea
                 id="domain-desc"
+                rows={3}
                 value={newDomainDesc}
                 onChange={(e) => setNewDomainDesc(e.target.value)}
                 placeholder="Short description of the technical domain"
@@ -517,7 +519,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
           if (!open) setEditingStudent(null);
         }}
       >
-        <DialogContent className="rounded-2xl sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               Assign Domains & Skills — {editingStudent?.name}
@@ -526,7 +528,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               Select all technical domains this student belongs to and list their skills.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div className="space-y-4">
             <div className="space-y-2">
               <Label>Technical Domains</Label>
               <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto rounded-xl border p-3 sm:grid-cols-2">
@@ -555,7 +557,7 @@ export function DomainsView({ initialDomains, initialStudents }: DomainsViewProp
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="student-skills">Skills (comma-separated)</Label>
               <Input
                 id="student-skills"

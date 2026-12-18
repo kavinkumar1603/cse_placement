@@ -5,13 +5,19 @@ import { ErrorState } from "@/components/layout/error-state";
 
 export default function DashboardError({
   error,
-  reset,
+  retry,
 }: {
-  error: Error & { digest?: string };
-  reset: () => void;
+  error: unknown;
+  retry: () => void;
 }) {
   useEffect(() => {
-    void error;
+    // Production errors from Server Components only carry a digest; it matches
+    // the `digest` field logged server-side by `onRequestError`.
+    const digest =
+      typeof error === "object" && error !== null && "digest" in error
+        ? String((error as { digest?: unknown }).digest)
+        : undefined;
+    console.error("[dashboard] render error", digest ?? error);
   }, [error]);
 
   return (
@@ -19,7 +25,7 @@ export default function DashboardError({
       <ErrorState
         title="Unable to load this page"
         description="An unexpected error occurred while loading placement data. Please try again."
-        onRetry={reset}
+        onRetry={retry}
       />
     </div>
   );

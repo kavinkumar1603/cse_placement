@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  IMPORTABLE_SHEET_TYPES,
   MAX_EXCEL_FILE_SIZE_BYTES,
   type ImportableSheetType,
 } from "@/lib/excel/sheet-config";
@@ -13,7 +14,7 @@ import { previewImportWorkbook } from "@/services/import.service";
 const previewOptionsSchema = z.object({
   mode: z.enum(["full", "single"]).default("full"),
   sheetType: z
-    .enum(["NON_PLACED", "NOT_INTERESTED", "PLACED", "CGPA"])
+    .enum(IMPORTABLE_SHEET_TYPES)
     .optional(),
   cgpaSemester: z.coerce.number().int().min(1).max(8).default(5),
 });

@@ -159,8 +159,8 @@ export function ImportDriveStudentsDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] max-w-4xl overflow-x-hidden overflow-y-auto rounded-2xl p-6 sm:max-w-4xl">
-        <DialogHeader className="min-w-0 space-y-1">
-          <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5 shrink-0 text-[#7367f0]" aria-hidden="true" />
             Import Students from Excel
           </DialogTitle>
@@ -174,7 +174,7 @@ export function ImportDriveStudentsDialog({
         <div className="min-w-0 space-y-4 py-1">
           <div className="min-w-0 space-y-2 rounded-xl border border-border/80 bg-[#f8f9fc] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="text-sm font-semibold text-foreground">
                 Mandatory & Optional Columns
               </span>
               <Button
@@ -330,7 +330,7 @@ export function ImportDriveStudentsDialog({
           )}
         </div>
 
-        <DialogFooter className="pt-2">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"

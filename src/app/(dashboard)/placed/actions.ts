@@ -43,6 +43,7 @@ function revalidatePlacementRoutes() {
   revalidatePath("/placed");
   revalidatePath("/non-placed");
   revalidatePath("/not-interested");
+  revalidatePath("/japanese-training");
   revalidatePath("/master-data");
   revalidatePath("/domains");
   revalidatePath("/cgpa");

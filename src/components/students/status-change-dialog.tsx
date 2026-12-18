@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -94,8 +94,8 @@ export function StatusChangeDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="change-status-select">New Status</Label>
+          <div className="space-y-2">
+            <Label htmlFor="change-status-select">New Status *</Label>
             <Controller
               control={control}
               name="status"
@@ -105,7 +105,7 @@ export function StatusChangeDialog({
                   onValueChange={(val) => field.onChange(val)}
                   disabled={isPending}
                 >
-                  <SelectTrigger id="change-status-select">
+                  <SelectTrigger id="change-status-select" className="w-full">
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -120,16 +120,18 @@ export function StatusChangeDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="change-status-remarks">Remarks</Label>
-            <Input
+          <div className="space-y-2">
+            <Label htmlFor="change-status-remarks">Remarks (optional)</Label>
+            <Textarea
               id="change-status-remarks"
+              rows={3}
               placeholder="Reason for status change"
               disabled={isPending}
+              aria-invalid={errors.remarks ? true : undefined}
               {...register("remarks")}
             />
             {errors.remarks && (
-              <p className="text-xs text-destructive">{errors.remarks.message}</p>
+              <p role="alert" className="text-xs font-medium text-destructive">{errors.remarks.message}</p>
             )}
           </div>
 

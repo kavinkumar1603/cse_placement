@@ -12,11 +12,14 @@ import {
 } from "@/constants";
 import { listAcademicRecords, type CgpaStudentRow } from "@/services/academic.service";
 import { listCompanyStatistics, type CompanyStatisticsResult } from "@/services/company.service";
+import { matrixCellLabel, MATRIX_NOT_ELIGIBLE } from "@/lib/round-sheet-matrix";
 import {
   getDashboardSummary,
+  type CategorySummaryRow,
   type PlacementPercentageData,
   type SectionSummaryResult,
 } from "@/services/dashboard.service";
+import { getCompanyRoundMatrix } from "@/services/round-sheet-matrix.service";
 import { listDomains, listStudentsWithDomains } from "@/services/domain.service";
 import { listPlacedStudentsWithOffers, type PlacedStudentRow } from "@/services/placement.service";
 import { listCompanyRoundSheet } from "@/services/recruitment.service";
@@ -28,9 +31,11 @@ export type ExportSheetKind =
   | "placed"
   | "non-placed"
   | "not-interested"
+  | "japanese-training"
   | "cgpa"
-  | "domains" 
+  | "domains"
   | "company-round-sheet"
+  | "company-round-matrix"
   | "master-data"
   | "full"
   | "template";
@@ -135,50 +140,67 @@ async function addStatusSheet(
   workbook: ExcelJS.Workbook,
   batchId: string,
   batchYear: number,
-  prefetched?: { summary: SectionSummaryResult; percentage: PlacementPercentageData }
+  prefetched?: {
+    summary: SectionSummaryResult;
+    percentage: PlacementPercentageData;
+    categories: CategorySummaryRow[];
+  }
 ) {
+  // Same layout as the workbook's STATUS sheet.
   const sheet = workbook.addWorksheet("STATUS");
   const headers = [
     "Section",
     "Placed",
     "Non Placed",
     "Interested",
+    "Japanese training",
     "Not Interested",
-    "Total Strength",
+    "Strength",
   ];
-  const widths = [16, 14, 14, 14, 16, 16];
+  const widths = [14, 12, 14, 14, 18, 16, 12];
 
-  addTitleBlock(sheet, batchYear, "PLACEMENT STATUS SUMMARY", headers.length);
+  addTitleBlock(sheet, batchYear, "PLACEMENT STATUS SUMMARY", headers.length + 5);
   styleHeaderRow(sheet, 6, headers, widths);
 
-  const { summary, percentage } = prefetched
+  const { summary, categories } = prefetched
     ? prefetched
     : await getDashboardSummary(batchId).then((res) => ({
-      summary: res.summary,
-      percentage: res.percentageData,
-    }));
+        summary: res.summary,
+        categories: res.categories,
+      }));
 
+  const firstDataRow = 7;
   summary.rows.forEach((r, idx) => {
-    const row = sheet.getRow(7 + idx);
+    const rowNum = firstDataRow + idx;
+    const row = sheet.getRow(rowNum);
     row.values = [
       r.section,
       r.placed,
-      r.nonPlaced,
-      r.interested,
+      r.nonPlaced + r.interested,
+      { formula: `G${rowNum}-F${rowNum}`, result: r.totalStrength - r.notInterested },
+      r.japaneseTraining,
       r.notInterested,
       r.totalStrength,
     ];
     applyRowBorders(row, headers.length);
   });
 
-  const totalRow = sheet.getRow(11);
+  const lastDataRow = firstDataRow + summary.rows.length - 1;
+  const totalRowNum = lastDataRow + 1;
+  const totalRow = sheet.getRow(totalRowNum);
+  const t = summary.totals;
+  const sum = (col: string, result: number) => ({
+    formula: `SUM(${col}${firstDataRow}:${col}${lastDataRow})`,
+    result,
+  });
   totalRow.values = [
     "Total",
-    summary.totals.placed,
-    summary.totals.nonPlaced,
-    summary.totals.interested,
-    summary.totals.notInterested,
-    summary.totals.totalStrength,
+    sum("B", t.placed),
+    sum("C", t.nonPlaced + t.interested),
+    sum("D", t.totalStrength - t.notInterested),
+    sum("E", t.japaneseTraining),
+    sum("F", t.notInterested),
+    sum("G", t.totalStrength),
   ];
   totalRow.font = { bold: true };
   for (let c = 1; c <= headers.length; c++) {
@@ -186,16 +208,55 @@ async function addStatusSheet(
     totalRow.getCell(c).border = THIN_BORDER;
   }
 
-  // Safe Percentage row with zero #DIV/0! risk
-  const pctRow = sheet.getRow(13);
-  pctRow.getCell(1).value = "Percentage";
-  pctRow.getCell(1).font = { bold: true };
-  pctRow.getCell(2).value = {
-    formula: "IF(F11=0,0,ROUND(B11/F11*100,2))",
-    result: percentage.percentage,
+  // Percentage = Placed / Interested (no #DIV/0!).
+  const interestedTotal = t.totalStrength - t.notInterested;
+  const pctRow = sheet.getRow(totalRowNum + 2);
+  pctRow.getCell(3).value = "Percentage";
+  pctRow.getCell(3).font = { bold: true };
+  pctRow.getCell(4).value = {
+    formula: `IF(D${totalRowNum}=0,0,ROUND(B${totalRowNum}/D${totalRowNum}*100,2))`,
+    result: interestedTotal === 0 ? 0 : Number(((t.placed / interestedTotal) * 100).toFixed(2)),
   };
-  pctRow.getCell(2).numFmt = '0.00"%"';
-  pctRow.getCell(2).font = { bold: true };
+  pctRow.getCell(4).numFmt = '0.00"%"';
+  pctRow.getCell(4).font = { bold: true };
+
+  // CATEGORY table beside the section table, as in the workbook.
+  const catHeaders = ["CATEGORY", "Category (Non Placed)", "Category (Placed)"];
+  const catRow = sheet.getRow(6);
+  catHeaders.forEach((h, idx) => {
+    const cell = catRow.getCell(9 + idx);
+    cell.value = h;
+    cell.fill = HEADER_FILL;
+    cell.font = HEADER_FONT;
+    cell.border = THIN_BORDER;
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    sheet.getColumn(9 + idx).width = idx === 0 ? 14 : 20;
+  });
+  const cats = categories.filter((c) => c.total > 0);
+  cats.forEach((c, idx) => {
+    const row = sheet.getRow(7 + idx);
+    row.getCell(9).value = c.category;
+    row.getCell(10).value = c.nonPlaced;
+    row.getCell(11).value = c.placed;
+    for (let col = 9; col <= 11; col++) row.getCell(col).border = THIN_BORDER;
+  });
+  if (cats.length > 0) {
+    const row = sheet.getRow(7 + cats.length);
+    row.getCell(9).value = "TOTAL";
+    row.getCell(10).value = {
+      formula: `SUM(J7:J${6 + cats.length})`,
+      result: cats.reduce((n, c) => n + c.nonPlaced, 0),
+    };
+    row.getCell(11).value = {
+      formula: `SUM(K7:K${6 + cats.length})`,
+      result: cats.reduce((n, c) => n + c.placed, 0),
+    };
+    for (let col = 9; col <= 11; col++) {
+      row.getCell(col).font = { bold: true };
+      row.getCell(col).fill = TOTAL_FILL;
+      row.getCell(col).border = THIN_BORDER;
+    }
+  }
 }
 
 async function addStatisticsSheet(
@@ -306,9 +367,11 @@ async function addNonPlacedSheet(
   batchYear: number,
   filters: ExportFilters,
   templateOnly = false,
-  prefetched?: StudentListItem[]
+  prefetched?: StudentListItem[],
+  variant: "non_placed" | "japanese_training" = "non_placed"
 ) {
-  const sheet = workbook.addWorksheet("NON_PLACED");
+  const isJapanese = variant === "japanese_training";
+  const sheet = workbook.addWorksheet(isJapanese ? "Japanese training" : "NON_PLACED");
   const headers = [
     "S No",
     "Roll No",
@@ -332,17 +395,27 @@ async function addNonPlacedSheet(
     "Address",
     "Interested (Y/N)",
   ];
+  if (isJapanese) {
+    headers.pop(); // no "Interested" column on the Japanese training sheet
+    headers[12] = "CGPA upto 6th sem";
+  }
   const widths = [
     8, 16, 18, 26, 10, 12, 14, 10, 20, 10, 20, 10, 16, 20, 20, 16, 18, 28, 28, 32, 16,
   ];
 
-  addTitleBlock(sheet, batchYear, "NON-PLACED & INTERESTED STUDENTS", headers.length);
+  addTitleBlock(
+    sheet,
+    batchYear,
+    isJapanese ? "JAPANESE TRAINING STUDENTS" : "NON-PLACED & INTERESTED STUDENTS",
+    headers.length
+  );
   styleHeaderRow(sheet, 5, headers, widths);
 
   if (templateOnly) return;
 
-  const statuses: PlacementStatus[] =
-    filters.status && filters.status !== "ALL"
+  const statuses: PlacementStatus[] = isJapanese
+    ? ["japanese_training"]
+    : filters.status && filters.status !== "ALL"
       ? [filters.status]
       : ["non_placed", "interested"];
 
@@ -379,7 +452,7 @@ async function addNonPlacedSheet(
       s.officialEmail ?? "",
       s.personalEmail ?? "",
       s.address ?? "",
-      s.status === "interested" ? "Y" : "N",
+      ...(isJapanese ? [] : [s.status === "interested" ? "Y" : "N"]),
     ];
     applyRowBorders(row, headers.length);
   });
@@ -632,7 +705,7 @@ async function addCompanyRoundSheet(
   const rows =
     filters.result && filters.result !== "ALL"
       ? allRows.filter(
-          (r) => (r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult) === filters.result
+          (r) => r.currentResult === filters.result
         )
       : allRows;
 
@@ -666,7 +739,7 @@ async function addCompanyRoundSheet(
   sheet.autoFilter = { from: "A5", to: "O5" };
 
   rows.forEach((r, idx) => {
-    const effectiveResult = r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult;
+    const effectiveResult = r.currentResult;
     const elimRoundName =
       effectiveResult === "ELIMINATED"
         ? (r.eliminatedRoundName ?? r.currentRoundName)
@@ -729,7 +802,7 @@ async function addCompanyRoundSheet(
     { total: number; eliminated: number; selected: number; other: number }
   >();
   for (const r of rows) {
-    const effectiveResult = r.currentResult === "PENDING" ? "ELIMINATED" : r.currentResult;
+    const effectiveResult = r.currentResult;
     const entry = byCompany.get(r.companyName) ?? {
       total: 0,
       eliminated: 0,
@@ -831,6 +904,62 @@ async function addMasterDataSheet(
   });
 }
 
+/** The workbook's "Company round Sheet": students x companies. */
+async function addCompanyRoundMatrixSheet(
+  workbook: ExcelJS.Workbook,
+  batchId: string,
+  filters: ExportFilters
+) {
+  const matrix = await getCompanyRoundMatrix(batchId);
+  const sheet = workbook.addWorksheet("Company round Sheet");
+  const fixed = [
+    "S.no",
+    "STATUS (Non Placed/Placed/\nNot Interested)",
+    "ROLL NO",
+    "NAME WITH INITIAL AFTER NAME",
+    "DEPT",
+    "GENDER",
+  ];
+  const headers = [...fixed, ...matrix.drives.map((d) => d.title)];
+  const widths = [6, 18, 12, 30, 9, 8, ...matrix.drives.map(() => 15)];
+  styleHeaderRow(sheet, 1, headers, widths);
+  sheet.getRow(1).height = 36;
+  sheet.views = [{ state: "frozen", xSplit: 4, ySplit: 1 }];
+
+  const statusLabel = (status: PlacementStatus | null): string => {
+    if (status === "placed") return "Placed";
+    if (status === "not_interested") return "Not Interested";
+    if (status === "japanese_training") return "Japanese training";
+    if (status === "non_placed" || status === "interested") return "Non Placed";
+    return "";
+  };
+
+  const byStudent = new Map<number, Map<number, string>>();
+  for (const [si, di, outcome, round] of matrix.cells) {
+    const row = byStudent.get(si) ?? new Map<number, string>();
+    row.set(di, matrixCellLabel(outcome, round));
+    byStudent.set(si, row);
+  }
+
+  let rowNum = 2;
+  matrix.students.forEach((student, si) => {
+    if (filters.section && filters.section !== "ALL" && student.section !== filters.section) return;
+    const results = byStudent.get(si);
+    const row = sheet.getRow(rowNum);
+    row.values = [
+      rowNum - 1,
+      statusLabel(student.status),
+      student.rollNo ?? "",
+      student.name,
+      `CSE ${student.section}`,
+      student.gender?.trim().charAt(0).toUpperCase() ?? "",
+      ...matrix.drives.map((_, di) => results?.get(di) ?? MATRIX_NOT_ELIGIBLE),
+    ];
+    applyRowBorders(row, headers.length);
+    rowNum += 1;
+  });
+}
+
 export async function generateExportWorkbook(
   kind: ExportSheetKind,
   batchId: string,
@@ -851,6 +980,10 @@ export async function generateExportWorkbook(
     await addNonPlacedSheet(workbook, batchId, batchYear, filters);
   } else if (kind === "not-interested") {
     await addNotInterestedSheet(workbook, batchId, batchYear, filters);
+  } else if (kind === "japanese-training") {
+    await addNonPlacedSheet(workbook, batchId, batchYear, filters, false, undefined, "japanese_training");
+  } else if (kind === "company-round-matrix") {
+    await addCompanyRoundMatrixSheet(workbook, batchId, filters);
   } else if (kind === "cgpa") {
     await addCgpaSheet(workbook, batchId, filters);
   } else if (kind === "domains") {
@@ -865,7 +998,15 @@ export async function generateExportWorkbook(
         ? [filters.status]
         : ["non_placed", "interested"];
 
-    const [dashboard, companyStats, placedStudents, nonPlacedStudents, notInterestedStudents, cgpaRows] =
+    const [
+      dashboard,
+      companyStats,
+      placedStudents,
+      nonPlacedStudents,
+      notInterestedStudents,
+      cgpaRows,
+      japaneseStudents,
+    ] =
       await Promise.all([
         getDashboardSummary(batchId),
         listCompanyStatistics(batchId),
@@ -882,20 +1023,28 @@ export async function generateExportWorkbook(
           section: filters.section,
         }),
         listAcademicRecords(batchId, filters.semester ?? 5),
+        listStudents(batchId, { statuses: ["japanese_training"], section: filters.section }),
       ]);
 
+    // Same sheet order as the department workbook.
     await addStatusSheet(workbook, batchId, batchYear, {
       summary: dashboard.summary,
       percentage: dashboard.percentageData,
+      categories: dashboard.categories,
     });
     await addStatisticsSheet(workbook, batchId, filters, companyStats);
     await addPlacedSheet(workbook, batchId, batchYear, filters, false, placedStudents);
     await addNonPlacedSheet(workbook, batchId, batchYear, filters, false, nonPlacedStudents);
     await addNotInterestedSheet(workbook, batchId, batchYear, filters, false, notInterestedStudents);
+    await addNonPlacedSheet(
+      workbook, batchId, batchYear, filters, false, japaneseStudents, "japanese_training"
+    );
     await addCgpaSheet(workbook, batchId, filters, false, cgpaRows);
+    await addCompanyRoundMatrixSheet(workbook, batchId, filters);
   } else if (kind === "template") {
     await addNonPlacedSheet(workbook, batchId, batchYear, filters, true);
     await addNotInterestedSheet(workbook, batchId, batchYear, filters, true);
+    await addNonPlacedSheet(workbook, batchId, batchYear, filters, true, undefined, "japanese_training");
     await addPlacedSheet(workbook, batchId, batchYear, filters, true);
     await addCgpaSheet(workbook, batchId, filters, true);
   }

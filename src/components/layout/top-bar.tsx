@@ -28,6 +28,7 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: "/placed", title: "Placed Students" },
   { prefix: "/non-placed", title: "Non-Placed Students" },
   { prefix: "/not-interested", title: "Not Interested Students" },
+  { prefix: "/japanese-training", title: "Japanese Training Students" },
   { prefix: "/cgpa", title: "CGPA & Academic Records" },
   { prefix: "/imports", title: "Excel Import / Export" },
   { prefix: "/settings", title: "Staff & Settings" },
