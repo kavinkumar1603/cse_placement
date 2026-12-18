@@ -200,7 +200,9 @@ export async function listStudents(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.registerNo.toLowerCase().includes(q) ||
-        (s.rollNo ?? "").toLowerCase().includes(q)
+        (s.rollNo ?? "").toLowerCase().includes(q) ||
+        (s.officialEmail ?? "").toLowerCase().includes(q) ||
+        (s.mobileNo ?? "").toLowerCase().includes(q)
     );
   }
 

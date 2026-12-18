@@ -838,9 +838,15 @@ async function addMasterDataSheet(
   batchYear: number,
   filters: ExportFilters
 ) {
+  const statuses =
+    filters.status && filters.status !== "ALL"
+      ? filters.status === "non_placed"
+        ? (["non_placed", "interested"] as const)
+        : ([filters.status] as const)
+      : undefined;
+
   const students = await listStudents(batchId, {
-    statuses:
-      filters.status && filters.status !== "ALL" ? [filters.status] : undefined,
+    statuses: statuses ? [...statuses] : undefined,
     section: filters.section,
     search: filters.search,
   });
