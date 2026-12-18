@@ -17,7 +17,7 @@ psql_in() { docker exec -i "$NAME" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; 
 
 for f in "$HERE/supabase_shim.sql" "$MIG"/002_*.sql "$MIG"/003_*.sql "$MIG"/004_*.sql \
          "$MIG"/005_*.sql "$MIG"/006_*.sql "$MIG"/007_performance_optimizations.sql \
-         "$MIG"/007_unique_company_names.sql "$MIG"/008_*.sql "$MIG"/009_*.sql "$MIG"/010_*.sql; do
+         "$MIG"/007_unique_company_names.sql "$MIG"/008_*.sql "$MIG"/009_*.sql "$MIG"/010_*.sql "$MIG"/011_*.sql; do
   echo "applying $(basename "$f")"
   psql_in < "$f" >/dev/null 2>&1 || { psql_in < "$f" 2>&1 | grep -v NOTICE | tail -5; exit 1; }
 done

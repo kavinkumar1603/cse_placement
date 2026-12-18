@@ -230,6 +230,30 @@ select public.import_company_round_sheet('10000000-0000-0000-0000-000000000001',
 select pg_temp.check((select a.current_result from public.drive_applications a join public.recruitment_drives d on d.id=a.drive_id join public.students s on s.id=a.student_id where d.title='Microsoft' and s.roll_no='R005')='ELIMINATED', 'round sheet re-import updates a changed result');
 select pg_temp.check((select count(*) from public.drive_applications a join public.recruitment_drives d on d.id=a.drive_id where d.title='Microsoft')=4, 'round sheet re-import never deletes other applications');
 
+-- Migration 011: monthly stipends never count as packages
+do $$
+declare v_student uuid; v_company uuid; v_stats jsonb;
+begin
+  select s.id into v_student from public.students s where s.batch_id='10000000-0000-0000-0000-000000000001' limit 1;
+  insert into public.companies (name) values ('Stipend Co') returning id into v_company;
+  insert into public.placement_offers (student_id, company_id, batch_id, package_amount, package_unit, package_raw)
+  values (v_student, v_company, '10000000-0000-0000-0000-000000000001', 110000, 'Stipend/mo', '1,10,000 per month'),
+         (v_student, v_company, '10000000-0000-0000-0000-000000000001', 45000, 'INR', '45k');
+  v_stats := public.get_company_statistics('10000000-0000-0000-0000-000000000001');
+  if (v_stats->'overview'->>'highestPackageLpa')::numeric >= 1000 then
+    raise exception 'FAIL: stipend counted as a package (%)', v_stats->'overview';
+  end if;
+  if (v_stats->'overview'->>'lowestPackageLpa')::numeric < 1 then
+    raise exception 'FAIL: 45k counted as a 0.45 LPA package (%)', v_stats->'overview';
+  end if;
+  if (v_stats->'overview'->>'packageRuleVersion')::int <> 2 then
+    raise exception 'FAIL: packageRuleVersion missing';
+  end if;
+  raise notice 'PASS: stipends and amounts below one lakh are excluded from package statistics';
+  delete from public.placement_offers where company_id = v_company;
+  delete from public.companies where id = v_company;
+end $$;
+
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000e');
 do $$ begin
   perform public.import_company_round_sheet('10000000-0000-0000-0000-000000000001','[]'::jsonb);

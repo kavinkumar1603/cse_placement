@@ -82,6 +82,13 @@ describe("Package statistics conversion", () => {
     expect(toLpa(7.25, "LPA")).toBe(7.25);
     expect(toLpa(null, "LPA")).toBeNull();
   });
+
+  it("never counts a rupee amount below one lakh as a package", () => {
+    expect(toLpa(110000, "Stipend/mo")).toBeNull(); // "1,10,000 per month"
+    expect(toLpa(45000, "INR")).toBeNull(); // "45k" entered as INR
+    expect(toLpa(11000, "INR")).toBeNull();
+    expect(toLpa(100000, "INR")).toBe(1);
+  });
 });
 
 describe("Offer form validation", () => {

@@ -77,11 +77,30 @@ describe("Excel normalizers", () => {
       unit: "Stipend/mo",
       raw: "15k per Month",
     });
+    // Below one lakh rupees, a "K" or plain amount is a monthly stipend, never LPA.
     expect(normalizePackage("89K")).toEqual({
       amount: 89000,
-      unit: "INR",
+      unit: "Stipend/mo",
       raw: "89K",
     });
+  });
+
+  it("never reads 45k / 11k style amounts as LPA", () => {
+    for (const [text, amount] of [
+      ["45k", 45000],
+      ["11K", 11000],
+      ["45 K", 45000],
+      ["45000", 45000],
+      ["11,000", 11000],
+      ["Rs. 45k", 45000],
+    ] as const) {
+      expect(normalizePackage(text), text).toEqual({ amount, unit: "Stipend/mo", raw: text });
+    }
+    // One lakh and above is an annual amount in rupees.
+    expect(normalizePackage("450K")).toMatchObject({ amount: 450000, unit: "INR" });
+    expect(normalizePackage("6,00,000")).toMatchObject({ amount: 600000, unit: "INR" });
+    // An explicit CTC still wins over the stipend part.
+    expect(normalizePackage("45k per month / 14 CTC")).toMatchObject({ amount: 14, unit: "LPA" });
   });
 
   it("reads every package format used in the 2027 PLACED sheet", () => {

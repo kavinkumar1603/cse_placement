@@ -114,7 +114,7 @@ supabase/
 
 - **Node.js:** `>= 22.0.0` (LTS)
 - **npm**
-- A **Supabase** project with the SQL migrations in `supabase/migrations/` applied in order (`002` → `010`). To start completely fresh, run `supabase/reset-all-data.sql` in the Supabase SQL Editor: it permanently empties every data table (students, companies, offers, drives, imports, audit logs, batches), keeps staff accounts and the domain list, and creates an empty active batch 2027 (edit the year in the script if needed). To clear the old mock/sample records (from the former seed scripts) before testing with real data, run `supabase/remove-mock-data.sql` once in the Supabase SQL Editor; it removes only the fictional records and keeps staff accounts, batches and real data. If the database is behind the code, every page shows a **Database update required** banner, and failed saves say to apply the migrations instead of showing a generic error (the technical cause is written to the server log).
+- A **Supabase** project with the SQL migrations in `supabase/migrations/` applied in order (`002` → `011`). To start completely fresh, run `supabase/reset-all-data.sql` in the Supabase SQL Editor: it permanently empties every data table (students, companies, offers, drives, imports, audit logs, batches), keeps staff accounts and the domain list, and creates an empty active batch 2027 (edit the year in the script if needed). To clear the old mock/sample records (from the former seed scripts) before testing with real data, run `supabase/remove-mock-data.sql` once in the Supabase SQL Editor; it removes only the fictional records and keeps staff accounts, batches and real data. If the database is behind the code, every page shows a **Database update required** banner, and failed saves say to apply the migrations instead of showing a generic error (the technical cause is written to the server log).
 
 ---
 
@@ -152,6 +152,7 @@ supabase/
    - `008_security_and_integrity_fixes.sql` (tamper-proof audit actors, append-only history tables, round-reorder validation, duplicate status-history fix, stipend-aware package statistics)
    - `009_fix_excel_import_rpcs.sql` (repairs the student / placed / CGPA bulk-import RPCs, which failed at runtime in databases where the original `007` was applied)
    - `010_full_workbook_support.sql` (Japanese training status, STATUS-sheet percentage and category breakdown, Company round Sheet import, case-insensitive company matching for PLACED)
+   - `011_stipends_are_not_packages.sql` (Highest / Least / Average Package count only annual packages: monthly stipends and rupee amounts below one lakh such as "45k" are excluded)
 
 4. **Run the development server:**
 

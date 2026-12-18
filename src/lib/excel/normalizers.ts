@@ -177,6 +177,16 @@ export function normalizeNonNegativeInt(value: unknown): { value: number; valid:
   return { value: num, valid: true };
 }
 
+/**
+ * No annual CTC is below one lakh rupees, so a smaller rupee amount ("45k",
+ * "11K", "45000") is a monthly stipend and never counts as a package.
+ */
+export const MIN_ANNUAL_PACKAGE_INR = 100000;
+
+function rupeeUnit(amountInr: number): "INR" | "Stipend/mo" {
+  return amountInr < MIN_ANNUAL_PACKAGE_INR ? "Stipend/mo" : "INR";
+}
+
 export function normalizePackage(value: unknown): {
   amount: number | null;
   unit: string;
@@ -218,11 +228,12 @@ export function normalizePackage(value: unknown): {
     return { amount: Number(lakhMatch[1]), unit: "LPA", raw };
   }
 
-  // 4. "K" without a period (e.g. "450K") is a rupee amount, never LPA
+  // 4. "K" is a rupee amount, never LPA. Below one lakh ("45k", "11K") it can
+  //    only be a monthly stipend; from one lakh up ("450K") an annual amount.
   const kMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*k\b/i);
   if (kMatch) {
     const numInr = Number((Number(kMatch[1]) * 1000).toFixed(2));
-    return { amount: numInr, unit: "INR", raw };
+    return { amount: numInr, unit: rupeeUnit(numInr), raw };
   }
 
   const numMatch = cleaned.match(/(\d+(?:\.\d+)?)/);
@@ -231,8 +242,9 @@ export function normalizePackage(value: unknown): {
   }
 
   const num = Number(numMatch[1]);
-  if (num >= 10000) {
-    return { amount: num, unit: "INR", raw };
+  // 5. Plain rupees: "45000" is a monthly stipend, "600000" an annual package.
+  if (num >= 1000) {
+    return { amount: num, unit: rupeeUnit(num), raw };
   }
 
   return { amount: num, unit: "LPA", raw };

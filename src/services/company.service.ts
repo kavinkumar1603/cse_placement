@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { MIN_ANNUAL_PACKAGE_INR } from "@/lib/excel/normalizers";
 import { isMissingRpcError, markRpcMissing, shouldSkipMissingRpc } from "@/lib/supabase/rpc";
+import { fetchAllRows } from "@/lib/supabase/paginate";
 import { escapeLikePattern } from "@/lib/security/sanitize";
 import { createClient } from "@/lib/supabase/server";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
@@ -48,13 +50,18 @@ export interface CompanyOfferStudentRow {
  * Converts an offer amount to LPA for package statistics. Monthly stipends
  * (unit "Stipend/mo") are not annual packages and are excluded; previously a
  * 25,000/month stipend was counted as a 25,000 LPA "highest package".
- * Kept in sync with `get_company_statistics` (migration 008).
+ * Kept in sync with `get_company_statistics` (migration 011).
  */
+/** Bumped with get_company_statistics (migration 011) when the package rule changes. */
+export const PACKAGE_RULE_VERSION = 2;
+
 export function toLpa(amount: number | null, unit: string | null): number | null {
   if (amount === null || Number.isNaN(amount)) return null;
   const normalizedUnit = (unit ?? "LPA").trim().toUpperCase();
   if (normalizedUnit === "INR") {
-    return amount > 1000 ? Number((amount / 100000).toFixed(2)) : Number(amount.toFixed(2));
+    // Below one lakh rupees ("45000", "11k") it is a monthly stipend, not a package.
+    if (amount >= MIN_ANNUAL_PACKAGE_INR) return Number((amount / 100000).toFixed(2));
+    return amount > 1000 ? null : Number(amount.toFixed(2));
   }
   if (normalizedUnit === "LPA" || normalizedUnit === "") {
     return Number(amount.toFixed(2));
@@ -84,27 +91,20 @@ async function fetchCompanyStatisticsWithClient(
       companies?: CompanyStatisticRow[];
       overview?: StatisticsOverview;
     };
-    if (Array.isArray(payload.companies) && payload.overview) {
-      let lowestPackageLpa =
+    // Databases without migration 011 run an older get_company_statistics that
+    // counts monthly stipends as annual packages, e.g. a "1,10,000 per month"
+    // internship became a 110000 LPA highest package. Only trust a function
+    // that reports the current package rule; otherwise compute here (toLpa).
+    const isCurrentFunction =
+      payload.overview !== undefined &&
+      Number((payload.overview as { packageRuleVersion?: number }).packageRuleVersion ?? 0) >=
+        PACKAGE_RULE_VERSION;
+    if (Array.isArray(payload.companies) && payload.overview && isCurrentFunction) {
+      const lowestPackageLpa =
         payload.overview.lowestPackageLpa !== null &&
         payload.overview.lowestPackageLpa !== undefined
           ? Number(payload.overview.lowestPackageLpa)
           : null;
-
-      if (payload.overview.lowestPackageLpa === undefined && Number(payload.overview.totalOffers ?? 0) > 0) {
-        const { data: pkgRows } = await supabase
-          .from("placement_offers")
-          .select("package_amount, package_unit")
-          .eq("batch_id", batchId)
-          .not("package_amount", "is", null);
-
-        const lpas = (pkgRows ?? [])
-          .map((r) => toLpa(r.package_amount, r.package_unit))
-          .filter((v): v is number => v !== null);
-        if (lpas.length > 0) {
-          lowestPackageLpa = Math.min(...lpas);
-        }
-      }
 
       return {
         companies: payload.companies.map((c) => ({
@@ -153,10 +153,14 @@ async function fetchCompanyStatisticsWithClient(
       .eq("batch_id", batchId)
       .order("total_offers", { ascending: false })
       .order("company_name", { ascending: true }),
-    supabase
-      .from("placement_offers")
-      .select("company_id, student_id, package_amount, package_unit")
-      .eq("batch_id", batchId),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("placement_offers")
+        .select("company_id, student_id, package_amount, package_unit")
+        .eq("batch_id", batchId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const packagesByCompany = new Map<string, number[]>();
