@@ -577,6 +577,7 @@ export interface Database {
           package_amount: number | null;
           package_unit: string;
           package_raw: string | null;
+          ctc: string | null;
           drive_date: string | null;
           status: "upcoming" | "active" | "completed" | "cancelled";
           domain_match_mode: "ANY" | "ALL";
@@ -597,6 +598,7 @@ export interface Database {
           package_amount?: number | null;
           package_unit?: string;
           package_raw?: string | null;
+          ctc?: string | null;
           drive_date?: string | null;
           status?: "upcoming" | "active" | "completed" | "cancelled";
           domain_match_mode?: "ANY" | "ALL";
@@ -617,6 +619,7 @@ export interface Database {
           package_amount?: number | null;
           package_unit?: string;
           package_raw?: string | null;
+          ctc?: string | null;
           drive_date?: string | null;
           status?: "upcoming" | "active" | "completed" | "cancelled";
           domain_match_mode?: "ANY" | "ALL";

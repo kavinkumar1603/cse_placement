@@ -647,6 +647,12 @@ export function DriveDetailView({
                   ? `${drive.packageAmount} ${drive.packageUnit}`
                   : drive.packageRaw ?? "—"}
               </strong>
+              {drive.ctc && (
+                <>
+                  {" "}
+                  • CTC: <strong>{drive.ctc}</strong>
+                </>
+              )}
             </CardDescription>
             <div className="flex flex-wrap gap-1.5 pt-1">
               {drive.requiredDomains.map((d) => (

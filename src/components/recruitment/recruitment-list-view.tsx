@@ -42,6 +42,7 @@ export function RecruitmentListView({
         d.title.toLowerCase().includes(q) ||
         d.jobRole.toLowerCase().includes(q) ||
         d.status.toLowerCase().includes(q) ||
+        (d.ctc ?? "").toLowerCase().includes(q) ||
         d.requiredDomains.some((dom) => dom.name.toLowerCase().includes(q))
     );
   }, [drives, search]);
@@ -161,6 +162,11 @@ export function RecruitmentListView({
                       ? `${drive.packageAmount} ${drive.packageUnit}`
                       : drive.packageRaw ?? "—"}
                   </span>
+                  {drive.ctc && (
+                    <span className="font-semibold text-[#7367f0]">
+                      CTC: {drive.ctc}
+                    </span>
+                  )}
                   {drive.driveDate && (
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3 w-3" aria-hidden="true" />

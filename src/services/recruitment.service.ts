@@ -42,6 +42,7 @@ export interface RecruitmentDriveSummary {
   packageAmount: number | null;
   packageUnit: string;
   packageRaw: string | null;
+  ctc: string | null;
   driveDate: string | null;
   status: DriveStatus;
   domainMatchMode: DomainMatchMode;
@@ -197,6 +198,7 @@ export async function listRecruitmentDrives(
       package_amount,
       package_unit,
       package_raw,
+      ctc,
       drive_date,
       status,
       domain_match_mode,
@@ -252,6 +254,7 @@ export async function listRecruitmentDrives(
       packageAmount: row.package_amount,
       packageUnit: row.package_unit,
       packageRaw: row.package_raw,
+      ctc: row.ctc ?? null,
       driveDate: row.drive_date,
       status: row.status as DriveStatus,
       domainMatchMode: row.domain_match_mode as DomainMatchMode,
@@ -285,6 +288,7 @@ export async function getRecruitmentDriveDetail(
       package_amount,
       package_unit,
       package_raw,
+      ctc,
       drive_date,
       status,
       domain_match_mode,
@@ -461,6 +465,7 @@ export async function getRecruitmentDriveDetail(
     packageAmount: drive.package_amount,
     packageUnit: drive.package_unit,
     packageRaw: drive.package_raw,
+    ctc: drive.ctc ?? null,
     driveDate: drive.drive_date,
     status: drive.status as DriveStatus,
     domainMatchMode: drive.domain_match_mode as DomainMatchMode,
@@ -493,6 +498,7 @@ export async function createRecruitmentDrive(
   const d = parsed.data;
   const pkgAmount = d.packageAmount ? Number(d.packageAmount) : null;
   const pkgRaw = d.packageRaw || (pkgAmount !== null ? `${pkgAmount} ${d.packageUnit}` : null);
+  const ctcVal = d.ctc?.trim() || null;
 
   const { data: drive, error } = await supabase
     .from("recruitment_drives")
@@ -504,6 +510,7 @@ export async function createRecruitmentDrive(
       package_amount: pkgAmount,
       package_unit: d.packageUnit,
       package_raw: pkgRaw,
+      ctc: ctcVal,
       drive_date: d.driveDate || null,
       status: d.status,
       domain_match_mode: d.domainMatchMode,
@@ -565,6 +572,7 @@ export async function updateRecruitmentDrive(
   const d = parsed.data;
   const pkgAmount = d.packageAmount ? Number(d.packageAmount) : null;
   const pkgRaw = d.packageRaw || (pkgAmount !== null ? `${pkgAmount} ${d.packageUnit}` : null);
+  const ctcVal = d.ctc?.trim() || null;
 
   const { error } = await supabase
     .from("recruitment_drives")
@@ -575,6 +583,7 @@ export async function updateRecruitmentDrive(
       package_amount: pkgAmount,
       package_unit: d.packageUnit,
       package_raw: pkgRaw,
+      ctc: ctcVal,
       drive_date: d.driveDate || null,
       status: d.status,
       domain_match_mode: d.domainMatchMode,
@@ -1793,6 +1802,7 @@ async function fetchRecruitmentDashboardOverviewWithClient(
         package_amount,
         package_unit,
         package_raw,
+        ctc,
         drive_date,
         status,
         domain_match_mode,
@@ -1877,6 +1887,7 @@ async function fetchRecruitmentDashboardOverviewWithClient(
       packageAmount: row.package_amount,
       packageUnit: row.package_unit,
       packageRaw: row.package_raw,
+      ctc: row.ctc ?? null,
       driveDate: row.drive_date,
       status: row.status as DriveStatus,
       domainMatchMode: row.domain_match_mode as DomainMatchMode,

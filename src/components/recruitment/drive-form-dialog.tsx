@@ -108,6 +108,7 @@ export function DriveFormDialog({
       : ""
   );
   const [packageUnit, setPackageUnit] = useState(editingDrive?.packageUnit ?? "LPA");
+  const [ctc, setCtc] = useState(editingDrive?.ctc ?? "");
   const [driveDate, setDriveDate] = useState(editingDrive?.driveDate ?? "");
   const [status, setStatus] = useState<DriveStatus>(editingDrive?.status ?? "active");
   const [domainMatchMode, setDomainMatchMode] = useState<DomainMatchMode>(
@@ -193,6 +194,7 @@ export function DriveFormDialog({
       packageAmount,
       packageUnit,
       packageRaw: packageAmount ? `${packageAmount} ${packageUnit}` : "",
+      ctc,
       driveDate,
       status,
       domainMatchMode,
@@ -432,7 +434,7 @@ export function DriveFormDialog({
               <div className="grid min-w-0 grid-cols-3 gap-2">
                 <div className="col-span-2 min-w-0 space-y-1.5">
                   <Label htmlFor="pkg-amount">
-                    Package
+                    Package / Stipend
                   </Label>
                   <Input
                     id="pkg-amount"
@@ -440,7 +442,7 @@ export function DriveFormDialog({
                     step="0.01"
                     value={packageAmount}
                     onChange={(e) => setPackageAmount(e.target.value)}
-                    placeholder="8.5"
+                    placeholder="8.5 or 20000"
                   />
                 </div>
                 <div className="min-w-0 space-y-1.5">
@@ -452,9 +454,22 @@ export function DriveFormDialog({
                     <SelectContent>
                       <SelectItem value="LPA">LPA</SelectItem>
                       <SelectItem value="INR">INR</SelectItem>
+                      <SelectItem value="Stipend/mo">Stipend/mo</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="drive-ctc">
+                  CTC (Optional / Post-Internship)
+                </Label>
+                <Input
+                  id="drive-ctc"
+                  value={ctc}
+                  onChange={(e) => setCtc(e.target.value)}
+                  placeholder="e.g. 8-11 LPA"
+                />
               </div>
 
               <div className="min-w-0 space-y-1.5">

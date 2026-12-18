@@ -37,6 +37,7 @@ export const recruitmentDriveSchema = z.object({
     ),
   packageUnit: z.string().trim().min(1).max(20).default("LPA"),
   packageRaw: z.string().trim().max(60).optional().default(""),
+  ctc: z.string().trim().max(80).optional().default(""),
   driveDate: z.string().trim().optional().default(""),
   status: z.enum(DRIVE_STATUSES).default("active"),
   domainMatchMode: z.enum(DOMAIN_MATCH_MODES).default("ANY"),
