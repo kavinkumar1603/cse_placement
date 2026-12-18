@@ -1370,6 +1370,22 @@ export async function updateDriveRoundResults(
       .update({
         current_round_id: nextRound.id,
         current_result: "PENDING",
+        eliminated_round_id: null,
+        eliminated_at: null,
+        updated_by: actorId,
+      })
+      .eq("drive_id", d.driveId)
+      .in("id", d.applicationIds);
+  } else if (
+    d.result !== "ELIMINATED" &&
+    d.result !== "WITHDRAWN" &&
+    d.result !== "FINALLY_SELECTED"
+  ) {
+    await supabase
+      .from("drive_applications")
+      .update({
+        eliminated_round_id: null,
+        eliminated_at: null,
         updated_by: actorId,
       })
       .eq("drive_id", d.driveId)
@@ -1994,9 +2010,9 @@ export async function listCompanyRoundSheet(
 
   const { data, error } = await fetchAllRows((from, to) =>
     supabase
-    .from("drive_applications")
-    .select(
-      `
+      .from("drive_applications")
+      .select(
+        `
       id,
       drive_id,
       student_id,
@@ -2025,11 +2041,11 @@ export async function listCompanyRoundSheet(
       current_round:recruitment_rounds!drive_applications_current_round_id_fkey ( name, round_order ),
       eliminated_round:recruitment_rounds!drive_applications_eliminated_round_id_fkey ( name, round_order )
     `
-    )
-    .eq("recruitment_drives.batch_id", batchId)
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: true })
-    .range(from, to)
+      )
+      .eq("recruitment_drives.batch_id", batchId)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to)
   );
 
   if (error) {
@@ -2118,4 +2134,124 @@ export async function listCompanyRoundSheet(
   }
 
   return rows;
+}
+
+export interface DriveRoundEditorData {
+  rounds: Array<{ id: string; name: string; roundOrder: number }>;
+  application: {
+    id: string;
+    currentRoundId: string | null;
+    eliminatedRoundId: string | null;
+    currentResult: RoundResult;
+    remarks: string | null;
+  } | null;
+}
+
+export async function getDriveRoundEditorData(
+  driveId: string,
+  studentId: string
+): Promise<DriveRoundEditorData> {
+  const supabase = await createClient();
+  const [roundsRes, appRes] = await Promise.all([
+    supabase
+      .from("recruitment_rounds")
+      .select("id, name, round_order")
+      .eq("drive_id", driveId)
+      .order("round_order", { ascending: true }),
+    supabase
+      .from("drive_applications")
+      .select("id, current_round_id, eliminated_round_id, current_result, remarks")
+      .eq("drive_id", driveId)
+      .eq("student_id", studentId)
+      .maybeSingle(),
+  ]);
+
+  return {
+    rounds: (roundsRes.data ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      roundOrder: r.round_order,
+    })),
+    application: appRes.data
+      ? {
+          id: appRes.data.id,
+          currentRoundId: appRes.data.current_round_id,
+          eliminatedRoundId: appRes.data.eliminated_round_id,
+          currentResult: appRes.data.current_result as RoundResult,
+          remarks: appRes.data.remarks,
+        }
+      : null,
+  };
+}
+
+export async function upsertDriveCellDecision(
+  input: {
+    driveId: string;
+    studentId: string;
+    roundId: string;
+    result: RoundResult;
+    remarks?: string;
+    advanceToNext?: boolean;
+  },
+  actorId: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+
+  const { data: existingApp, error: lookupErr } = await supabase
+    .from("drive_applications")
+    .select("id")
+    .eq("drive_id", input.driveId)
+    .eq("student_id", input.studentId)
+    .maybeSingle();
+
+  if (lookupErr) {
+    return {
+      success: false,
+      error: toPublicDbError(lookupErr, "Unable to look up student application."),
+    };
+  }
+
+  let applicationId = existingApp?.id ?? null;
+
+  if (!applicationId) {
+    const { data: inserted, error: insertErr } = await supabase
+      .from("drive_applications")
+      .insert({
+        drive_id: input.driveId,
+        student_id: input.studentId,
+        current_round_id: input.roundId,
+        current_result: "PENDING",
+        added_by: actorId,
+        updated_by: actorId,
+      })
+      .select("id")
+      .single();
+
+    if (insertErr || !inserted) {
+      return {
+        success: false,
+        error: toPublicDbError(insertErr, "Unable to add student to drive."),
+      };
+    }
+    applicationId = inserted.id;
+  }
+
+  const updateRes = await updateDriveRoundResults(
+    {
+      driveId: input.driveId,
+      applicationIds: [applicationId],
+      roundId: input.roundId,
+      result: input.result,
+      remarks: input.remarks ?? "",
+      advanceToNext: Boolean(input.advanceToNext),
+      eliminateUnselected: false,
+    },
+    actorId
+  );
+
+  if (!updateRes.success) {
+    return { success: false, error: updateRes.error ?? "Failed to update round decision." };
+  }
+
+  return { success: true };
 }

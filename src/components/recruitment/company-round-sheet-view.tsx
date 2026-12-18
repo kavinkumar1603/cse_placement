@@ -2,12 +2,18 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ClipboardList, Clock, ExternalLink, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, ClipboardList, Clock, ExternalLink, Pencil, XCircle } from "lucide-react";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { ExportButton } from "@/components/excel/export-button";
 import { PageHeader } from "@/components/layout/page-header";
+import {
+  EditRoundDecisionDialog,
+  type RoundDecisionTarget,
+} from "@/components/recruitment/edit-round-decision-dialog";
 import { DataTable, type DataTableColumn } from "@/components/tables/data-table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -47,10 +53,12 @@ export function CompanyRoundSheetView({
   batchYear,
   embedded = false,
 }: CompanyRoundSheetViewProps) {
+  const router = useRouter();
   const [companyFilter, setCompanyFilter] = useState<string>("ALL");
   const [resultFilter, setResultFilter] = useState<RoundResult | "ALL">("ALL");
   const [sectionFilter, setSectionFilter] = useState<Section | "ALL">("ALL");
   const [search, setSearch] = useState("");
+  const [editTarget, setEditTarget] = useState<RoundDecisionTarget | null>(null);
 
   const companies = useMemo(
     () => Array.from(new Set(rows.map((r) => r.companyName))).sort((a, b) => a.localeCompare(b)),
@@ -220,6 +228,33 @@ export function CompanyRoundSheetView({
           </span>
         ),
       },
+      {
+        id: "actions",
+        header: "Action",
+        align: "right",
+        cell: (row) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 rounded-lg px-2 text-xs text-[#7367f0] hover:bg-[#7367f0]/10"
+            onClick={() =>
+              setEditTarget({
+                studentId: row.studentId,
+                studentName: row.studentName,
+                registerNo: row.registerNo,
+                rollNo: row.rollNo,
+                driveId: row.driveId,
+                driveTitle: row.driveTitle,
+                companyName: row.companyName,
+              })
+            }
+          >
+            <Pencil className="mr-1 h-3 w-3" aria-hidden="true" />
+            Edit
+          </Button>
+        ),
+      },
     ],
     []
   );
@@ -377,6 +412,15 @@ export function CompanyRoundSheetView({
           />
         </CardContent>
       </Card>
+
+      <EditRoundDecisionDialog
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(null);
+        }}
+        target={editTarget}
+        onSaved={() => router.refresh()}
+      />
     </div>
   );
 }

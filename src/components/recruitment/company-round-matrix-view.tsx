@@ -2,9 +2,14 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Grid3X3, Search } from "lucide-react";
 import { ExportButton } from "@/components/excel/export-button";
 import { ImportButton } from "@/components/excel/import-button";
+import {
+  EditRoundDecisionDialog,
+  type RoundDecisionTarget,
+} from "@/components/recruitment/edit-round-decision-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -59,11 +64,13 @@ function genderShort(gender: string | null): string {
 }
 
 export function CompanyRoundMatrixView({ matrix }: { matrix: CompanyRoundMatrix }) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [companySearch, setCompanySearch] = useState("");
   const [section, setSection] = useState<Section | "ALL">("ALL");
   const [status, setStatus] = useState<StatusFilter>("ALL");
   const [onlyParticipants, setOnlyParticipants] = useState(false);
+  const [editTarget, setEditTarget] = useState<RoundDecisionTarget | null>(null);
   const deferredSearch = useDeferredValue(search);
   const deferredCompany = useDeferredValue(companySearch);
 
@@ -125,8 +132,9 @@ export function CompanyRoundMatrixView({ matrix }: { matrix: CompanyRoundMatrix 
               Students × Companies ({visibleStudents.length} students, {visibleDrives.length} companies)
             </CardTitle>
             <CardDescription>
-              The workbook&apos;s Company round Sheet. Results update as rounds are recorded in each
-              recruitment drive; click a company to open its drive.
+              The workbook&apos;s Company round Sheet. Click any cell to edit a student&apos;s round
+              or decision (for example, selecting an eliminated student), or click a company to open
+              its drive.
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -243,12 +251,32 @@ export function CompanyRoundMatrixView({ matrix }: { matrix: CompanyRoundMatrix 
                     <td className="border-b border-r px-2 py-1.5">{genderShort(student.gender)}</td>
                     {visibleDrives.map(({ drive, index: di }) => {
                       const cell = lookup.get(si * driveCount + di);
+                      const openEditor = () =>
+                        setEditTarget({
+                          studentId: student.id,
+                          studentName: student.name,
+                          registerNo: student.registerNo,
+                          rollNo: student.rollNo,
+                          driveId: drive.id,
+                          driveTitle: drive.title,
+                          companyName: drive.companyName,
+                        });
                       return cell ? (
-                        <td key={drive.id} className={`whitespace-nowrap border-b border-r px-2 py-1.5 ${OUTCOME_CLASS[cell.outcome]}`}>
+                        <td
+                          key={drive.id}
+                          onClick={openEditor}
+                          title="Click to edit round decision"
+                          className={`cursor-pointer whitespace-nowrap border-b border-r px-2 py-1.5 transition-opacity hover:opacity-80 ${OUTCOME_CLASS[cell.outcome]}`}
+                        >
                           {matrixCellLabel(cell.outcome, cell.round)}
                         </td>
                       ) : (
-                        <td key={drive.id} className="border-b border-r px-2 py-1.5 text-center text-muted-foreground/60" title={MATRIX_NOT_ELIGIBLE}>
+                        <td
+                          key={drive.id}
+                          onClick={openEditor}
+                          title={`${MATRIX_NOT_ELIGIBLE} — click to add or update decision`}
+                          className="cursor-pointer border-b border-r px-2 py-1.5 text-center text-muted-foreground/60 hover:bg-muted/40"
+                        >
                           —
                         </td>
                       );
@@ -260,6 +288,15 @@ export function CompanyRoundMatrixView({ matrix }: { matrix: CompanyRoundMatrix 
           </div>
         )}
       </CardContent>
+
+      <EditRoundDecisionDialog
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(null);
+        }}
+        target={editTarget}
+        onSaved={() => router.refresh()}
+      />
     </Card>
   );
 }

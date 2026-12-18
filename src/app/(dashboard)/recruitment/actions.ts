@@ -2,7 +2,7 @@
 
 import { toPublicErrorMessage } from "@/lib/errors";
 import { revalidatePath } from "next/cache";
-import type { DomainMatchMode, PlacementStatus, Section } from "@/constants";
+import type { DomainMatchMode, PlacementStatus, RoundResult, Section } from "@/constants";
 import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireStaff } from "@/lib/permissions";
 import { companySchema } from "@/lib/validations/company";
@@ -27,6 +27,7 @@ import {
   addStudentsToDrive,
   createRecruitmentDrive,
   deleteRecruitmentRound,
+  getDriveRoundEditorData,
   getStudentRecruitmentHistory,
   importStudentsToDriveFromExcel,
   removeStudentsFromDrive,
@@ -35,6 +36,8 @@ import {
   updateDriveRoundResults,
   updateRecruitmentDrive,
   updateRecruitmentRound,
+  upsertDriveCellDecision,
+  type DriveRoundEditorData,
   type StudentRecruitmentHistorySummary,
 } from "@/services/recruitment.service";
 
@@ -371,4 +374,54 @@ export async function getStudentRecruitmentHistoryAction(
   }
   const summary = await getStudentRecruitmentHistory(studentId);
   return { success: true, data: summary };
+}
+
+export async function getDriveRoundEditorDataAction(
+  driveId: string,
+  studentId: string
+): Promise<ActionResult<DriveRoundEditorData>> {
+  await requireStaff();
+  if (!isUuid(driveId) || !isUuid(studentId)) {
+    return { success: false, error: "Invalid drive or student ID." };
+  }
+  const data = await getDriveRoundEditorData(driveId, studentId);
+  return { success: true, data };
+}
+
+export async function upsertDriveCellDecisionAction(input: {
+  driveId: string;
+  studentId: string;
+  roundId: string;
+  result: RoundResult;
+  remarks?: string;
+  advanceToNext?: boolean;
+}): Promise<ActionResult> {
+  const staff = await requireStaff();
+  if (!isUuid(input.driveId) || !isUuid(input.studentId) || !isUuid(input.roundId)) {
+    return { success: false, error: "Invalid drive, student, or round ID." };
+  }
+  const result = await upsertDriveCellDecision(input, staff.userId);
+  if (!result.success) {
+    return { success: false, error: result.error ?? "Failed to update round decision." };
+  }
+
+  revalidatePlacementCaches([
+    CACHE_TAGS.recruitment,
+    CACHE_TAGS.dashboard,
+    CACHE_TAGS.statistics,
+    CACHE_TAGS.domains,
+  ]);
+  revalidatePath(`/recruitment/${input.driveId}`);
+  revalidatePath("/recruitment");
+  revalidatePath("/company-round-sheet");
+  revalidatePath("/dashboard");
+  revalidatePath("/master-data");
+  revalidatePath("/domains");
+  revalidatePath("/placed");
+  revalidatePath("/non-placed");
+  revalidatePath("/not-interested");
+  revalidatePath("/japanese-training");
+  revalidatePath("/cgpa");
+
+  return { success: true };
 }
