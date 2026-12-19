@@ -57,6 +57,8 @@ export interface StudentOfferSummaryItem {
 }
 
 export interface StudentDetail extends StudentListItem {
+  skills: string[];
+  domains: string[];
   statusHistory: StudentStatusHistoryItem[];
   offers: StudentOfferSummaryItem[];
 }
@@ -246,6 +248,10 @@ export async function getStudentById(studentId: string): Promise<StudentDetail |
         official_email,
         personal_email,
         address,
+        skills,
+        student_domains (
+          domains ( name )
+        ),
         student_academics (
           tenth_percent,
           tenth_board,
@@ -288,6 +294,18 @@ export async function getStudentById(studentId: string): Promise<StudentDetail |
   const statusRow = Array.isArray(row.student_status)
     ? row.student_status[0]
     : row.student_status;
+
+  const domainLinks = Array.isArray(row.student_domains)
+    ? row.student_domains
+    : row.student_domains
+      ? [row.student_domains]
+      : [];
+  const domains: string[] = [];
+  for (const link of domainLinks) {
+    const dom = Array.isArray(link.domains) ? link.domains[0] : link.domains;
+    if (dom?.name) domains.push(dom.name);
+  }
+  domains.sort((a, b) => a.localeCompare(b));
 
   const statusHistory: StudentStatusHistoryItem[] = (historyRes.data ?? []).map((h) => ({
     id: h.id,
@@ -337,6 +355,8 @@ export async function getStudentById(studentId: string): Promise<StudentDetail |
     historyOfArrear: academics?.history_of_arrear ?? 0,
     status: statusRow?.status ?? "non_placed",
     remarks: statusRow?.remarks ?? null,
+    skills: Array.isArray(row.skills) ? row.skills : [],
+    domains,
     statusHistory,
     offers,
   };
