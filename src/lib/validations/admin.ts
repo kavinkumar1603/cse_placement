@@ -43,3 +43,8 @@ export type CreateBatchInput = z.infer<typeof createBatchSchema>;
 export const setActiveBatchSchema = z.object({
   batchId: z.string().uuid("Invalid batch ID"),
 });
+
+export const clearPortalDataSchema = z.object({
+  batchId: z.string().uuid("Invalid batch ID"),
+  confirmationText: z.string().trim().min(1, "Confirmation phrase is required"),
+});

@@ -3,10 +3,22 @@
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Eye, EyeOff, Loader2, Plus, UserPlus } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  Loader2,
+  Plus,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   changeStaffRoleAction,
+  clearAllDataAction,
   createBatchAction,
   createStaffAction,
   inviteStaffAction,
@@ -18,6 +30,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -69,7 +82,53 @@ export function SettingsView({
   const [batchOpen, setBatchOpen] = useState(false);
   const [newBatchYear, setNewBatchYear] = useState("2029");
   const [confirmToggle, setConfirmToggle] = useState<StaffProfile | null>(null);
+  const [clearDataOpen, setClearDataOpen] = useState(false);
+  const [clearConfirmInput, setClearConfirmInput] = useState("");
+  const [clearAcknowledged, setClearAcknowledged] = useState(false);
+  const [copiedPhrase, setCopiedPhrase] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  const activeBatch = batches.find((b) => b.is_active) ?? batches[0] ?? null;
+  const expectedClearPhrase = activeBatch
+    ? `cse-placement-batch${activeBatch.batch_year}`
+    : "cse-placement-batch2028";
+
+  const handleCopyPhrase = async () => {
+    try {
+      await navigator.clipboard.writeText(expectedClearPhrase);
+      setCopiedPhrase(true);
+      setTimeout(() => setCopiedPhrase(false), 2000);
+    } catch {
+      toast.error("Unable to copy. Please type the confirmation phrase manually.");
+    }
+  };
+
+  const handleClearAllData = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBatch) {
+      toast.error("No active batch found.");
+      return;
+    }
+    if (!clearAcknowledged || clearConfirmInput.trim() !== expectedClearPhrase) {
+      toast.error(`Type "${expectedClearPhrase}" and confirm the acknowledgment box.`);
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await clearAllDataAction({
+        batchId: activeBatch.id,
+        confirmationText: clearConfirmInput.trim(),
+      });
+      if (!res.success) {
+        toast.error(res.error ?? "Failed to clear portal data.");
+        return;
+      }
+      toast.success("All placement, student, company, and drive data cleared.");
+      setClearDataOpen(false);
+      setClearConfirmInput("");
+      setClearAcknowledged(false);
+    });
+  };
 
   const {
     register,
@@ -193,10 +252,10 @@ export function SettingsView({
               <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
               Invite by Email
             </Button>
-            <Button
+              <Button
               type="button"
               onClick={() => setCreateUserOpen(true)}
-              className="rounded-xl bg-[#7367f0] text-white hover:bg-[#6256e5]"
+              className="rounded-xl bg-[#0D9488] text-white hover:bg-[#0F766E]"
             >
               <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
               Create User
@@ -287,6 +346,35 @@ export function SettingsView({
         </CardContent>
       </Card>
 
+      <Card className="rounded-xl border border-rose-200 bg-rose-50/30 shadow-xs">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-rose-700">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              Danger Zone — Reset Portal Data
+            </CardTitle>
+            <CardDescription className="text-rose-900/75">
+              Permanently delete all uploaded students, placement offers, companies, recruitment drives,
+              round results, domain assignments, and import logs. Staff accounts, batches, and master domains are preserved.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!activeBatch || isPending}
+            onClick={() => {
+              setClearConfirmInput("");
+              setClearAcknowledged(false);
+              setClearDataOpen(true);
+            }}
+            className="shrink-0 rounded-xl"
+          >
+            <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+            Clear Entire Data
+          </Button>
+        </CardHeader>
+      </Card>
+
       <Card className="rounded-xl border shadow-xs">
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
@@ -345,6 +433,35 @@ export function SettingsView({
             </Table>
           </div>
         </CardContent>
+      </Card>
+
+      <Card className="rounded-xl border border-rose-200 bg-rose-50/30 shadow-xs">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold text-rose-700">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              Danger Zone — Reset Portal Data
+            </CardTitle>
+            <CardDescription className="text-rose-900/75">
+              Permanently delete all uploaded students, placement offers, companies, recruitment drives,
+              round results, domain assignments, and import logs. Staff accounts, batches, and master domains are preserved.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!activeBatch || isPending}
+            onClick={() => {
+              setClearConfirmInput("");
+              setClearAcknowledged(false);
+              setClearDataOpen(true);
+            }}
+            className="shrink-0 rounded-xl"
+          >
+            <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+            Clear Entire Data
+          </Button>
+        </CardHeader>
       </Card>
 
       <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
@@ -590,6 +707,109 @@ export function SettingsView({
         isLoading={isPending}
         onConfirm={handleConfirmToggle}
       />
+
+      <Dialog
+        open={clearDataOpen}
+        onOpenChange={(open) => {
+          setClearDataOpen(open);
+          if (!open) {
+            setClearConfirmInput("");
+            setClearAcknowledged(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-700">
+              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              Confirm Clear Entire Data
+            </DialogTitle>
+            <DialogDescription>
+              This will permanently erase all student records, offers, companies, drives, round outcomes,
+              and import history. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleClearAllData} className="space-y-4">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900 space-y-2">
+              <p className="font-medium">
+                To verify, copy and paste the confirmation phrase below:
+              </p>
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2">
+                <code className="font-mono text-xs font-bold text-rose-700 select-all">
+                  {expectedClearPhrase}
+                </code>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleCopyPhrase}
+                  className="h-7 px-2 text-xs text-rose-700 hover:bg-rose-100"
+                >
+                  {copiedPhrase ? (
+                    <>
+                      <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      Copy
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="clear-confirm-phrase">Confirmation Phrase *</Label>
+              <Input
+                id="clear-confirm-phrase"
+                value={clearConfirmInput}
+                onChange={(e) => setClearConfirmInput(e.target.value)}
+                placeholder={expectedClearPhrase}
+                autoComplete="off"
+                disabled={isPending}
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-muted-foreground">
+              <Checkbox
+                checked={clearAcknowledged}
+                onCheckedChange={(checked) => setClearAcknowledged(Boolean(checked))}
+                disabled={isPending}
+                className="mt-0.5"
+              />
+              <span>
+                I understand that all uploaded student, company, offer, and recruitment drive data will be permanently deleted.
+              </span>
+            </label>
+
+            <DialogFooter className="static mt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setClearDataOpen(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={
+                  isPending ||
+                  !clearAcknowledged ||
+                  clearConfirmInput.trim() !== expectedClearPhrase
+                }
+              >
+                {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                Permanently Clear All Data
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

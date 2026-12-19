@@ -294,3 +294,60 @@ export async function setActiveBatch(batchId: string, actorId: string): Promise<
     details: { is_active: true },
   });
 }
+
+const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
+
+export async function clearAllPortalData(
+  batchId: string,
+  confirmationText: string,
+  actorId: string
+): Promise<void> {
+  const adminClient = createAdminClient();
+
+  const { data: batch, error: batchError } = await adminClient
+    .from("batches")
+    .select("id, batch_year")
+    .eq("id", batchId)
+    .maybeSingle();
+
+  if (batchError || !batch) {
+    throw new UserFacingError("Selected batch was not found.");
+  }
+
+  const expectedPhrase = `cse-placement-batch${batch.batch_year}`;
+  if (confirmationText.trim() !== expectedPhrase) {
+    throw new UserFacingError(`Confirmation phrase must match "${expectedPhrase}" exactly.`);
+  }
+
+  const tablesInOrder = [
+    "round_results_history",
+    "drive_applications",
+    "drive_required_domains",
+    "recruitment_rounds",
+    "recruitment_drives",
+    "student_domains",
+    "placement_offers",
+    "student_status",
+    "student_academics",
+    "students",
+    "companies",
+    "import_errors",
+    "import_batches",
+    "audit_logs",
+  ] as const;
+
+  for (const table of tablesInOrder) {
+    const { error } = await adminClient.from(table).delete().neq("id", ZERO_UUID);
+    if (error) {
+      throw dbFailure(error, `Failed while clearing ${table}.`);
+    }
+  }
+
+  await adminClient.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "portal.clear_all_data",
+    entity_type: "batches",
+    entity_id: batch.id,
+    details: { batch_year: batch.batch_year, confirmed_with: expectedPhrase },
+  });
+}

@@ -6,6 +6,7 @@ import { CACHE_TAGS, revalidatePlacementCaches } from "@/lib/cache/tags";
 import { requireAdmin } from "@/lib/permissions";
 import {
   changeStaffRoleSchema,
+  clearPortalDataSchema,
   createBatchSchema,
   createStaffSchema,
   inviteStaffSchema,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/validations/admin";
 import {
   changeStaffRole,
+  clearAllPortalData,
   createBatch,
   createStaffUser,
   inviteStaffUser,
@@ -186,6 +188,47 @@ export async function setActiveBatchAction(
     return {
       success: false,
       error: toPublicErrorMessage(err, "Failed to activate batch."),
+    };
+  }
+}
+
+export async function clearAllDataAction(input: {
+  batchId: string;
+  confirmationText: string;
+}): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  const parsed = clearPortalDataSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid confirmation details.",
+    };
+  }
+
+  try {
+    await clearAllPortalData(
+      parsed.data.batchId,
+      parsed.data.confirmationText,
+      admin.userId
+    );
+    revalidateActiveBatchRoutes();
+    revalidatePath("/dashboard");
+    revalidatePath("/master-data");
+    revalidatePath("/recruitment");
+    revalidatePath("/company-round-sheet");
+    revalidatePath("/domains");
+    revalidatePath("/placed");
+    revalidatePath("/non-placed");
+    revalidatePath("/not-interested");
+    revalidatePath("/japanese-training");
+    revalidatePath("/cgpa");
+    revalidatePath("/imports");
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: toPublicErrorMessage(err, "Failed to clear portal data."),
     };
   }
 }
