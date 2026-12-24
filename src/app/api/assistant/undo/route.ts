@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SELECTABLE_PLACEMENT_STATUSES } from "@/constants";
 import { revalidateAllPlacementViews } from "@/lib/ai/placement-agent";
 import { toPublicErrorMessage } from "@/lib/errors";
-import { requireStaffApi } from "@/lib/permissions";
+import { requireAdminApi } from "@/lib/permissions";
 import { verifySameOrigin } from "@/lib/security/sanitize";
 import { roundResultSnapshotSchema } from "@/lib/validations/recruitment";
 import {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Forbidden origin." }, { status: 403 });
   }
 
-  const auth = await requireStaffApi();
+  const auth = await requireAdminApi();
   if (auth.errorResponse) return auth.errorResponse;
 
   let body: unknown;

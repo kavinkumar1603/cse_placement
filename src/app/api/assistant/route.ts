@@ -1,32 +1,50 @@
-import { createAgentUIStreamResponse } from "ai";
+import {
+  createAgentUIStreamResponse,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  type UIMessage,
+} from "ai";
 import { NextResponse } from "next/server";
+import { runLocalPlacementCoach } from "@/lib/ai/local-placement-coach";
 import {
   createPlacementAgent,
   hasConfiguredAiKey,
 } from "@/lib/ai/placement-agent";
-import { requireStaffApi } from "@/lib/permissions";
+import { requireAdminApi } from "@/lib/permissions";
 import { verifySameOrigin } from "@/lib/security/sanitize";
 import { getActiveBatch } from "@/services/batch.service";
 
 export const maxDuration = 60;
+
+function extractLatestUserText(messages: unknown[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i] as Partial<UIMessage> & { content?: unknown };
+    if (msg?.role !== "user") continue;
+    if (Array.isArray(msg.parts)) {
+      const text = msg.parts
+        .filter(
+          (p): p is { type: "text"; text: string } =>
+            Boolean(p && typeof p === "object" && "type" in p && p.type === "text" && "text" in p)
+        )
+        .map((p) => p.text)
+        .join(" ")
+        .trim();
+      if (text) return text;
+    }
+    if (typeof msg.content === "string" && msg.content.trim()) {
+      return msg.content.trim();
+    }
+  }
+  return "";
+}
 
 export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ error: "Forbidden origin." }, { status: 403 });
   }
 
-  const auth = await requireStaffApi();
+  const auth = await requireAdminApi();
   if (auth.errorResponse) return auth.errorResponse;
-
-  if (!hasConfiguredAiKey()) {
-    return NextResponse.json(
-      {
-        error:
-          "AI API key not configured. Add GEMINI_API_KEY (or AI_GATEWAY_API_KEY) to .env.local and restart the dev server.",
-      },
-      { status: 503 }
-    );
-  }
 
   const activeBatch = await getActiveBatch();
   if (!activeBatch) {
@@ -54,6 +72,25 @@ export async function POST(request: Request) {
       { error: "messages array is required." },
       { status: 400 }
     );
+  }
+
+  // Zero-cost local fallback when no AI API key is configured.
+  if (!hasConfiguredAiKey()) {
+    const query = extractLatestUserText(body.messages);
+    const reply = await runLocalPlacementCoach(
+      query,
+      activeBatch.id,
+      activeBatch.batch_year
+    );
+    const textId = `local-${Date.now()}`;
+    const stream = createUIMessageStream({
+      execute: ({ writer }) => {
+        writer.write({ type: "text-start", id: textId });
+        writer.write({ type: "text-delta", id: textId, delta: reply });
+        writer.write({ type: "text-end", id: textId });
+      },
+    });
+    return createUIMessageStreamResponse({ stream });
   }
 
   const agent = createPlacementAgent({

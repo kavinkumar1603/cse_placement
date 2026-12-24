@@ -9,6 +9,7 @@ import {
   type UIMessage,
 } from "ai";
 import {
+  BotMessageSquare,
   Check,
   History,
   Loader2,
@@ -40,10 +41,11 @@ import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { cn } from "@/lib/utils";
 
 const QUICK_PROMPTS = [
+  "Who is eliminated in most companies?",
+  "Top elimination reasons",
   "Show placement summary",
   "List active recruitment drives",
   "Find non-placed students with CGPA above 8",
-  "Open company round sheet",
 ];
 
 const CONFIRM_PHRASES = new Set([
@@ -536,19 +538,29 @@ export function VoiceAssistant() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 rounded-full border-[#7367f0]/30 bg-[#7367f0]/8 px-3 text-xs font-semibold text-[#7367f0] hover:bg-[#7367f0]/15 hover:text-[#5e50ee]"
+      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-center gap-1.5 sm:bottom-6 sm:right-6">
+        <SheetTrigger
+          render={
+            <button
+              type="button"
+              aria-label="Open Placement Coach chatbot"
+              className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#7367f0] to-[#5e50ee] text-white shadow-lg shadow-[#7367f0]/35 ring-2 ring-white transition-all duration-200 hover:scale-105 hover:shadow-xl hover:shadow-[#7367f0]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7367f0] focus-visible:ring-offset-2 active:scale-95"
+            />
+          }
+        >
+          <BotMessageSquare
+            className="h-6 w-6 transition-transform duration-200 group-hover:-rotate-6"
+            aria-hidden="true"
           />
-        }
-      >
-        <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Voice AI</span>
-      </SheetTrigger>
+          <span
+            className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white"
+            aria-hidden="true"
+          />
+        </SheetTrigger>
+        <span className="pointer-events-none select-none rounded-full border border-[#7367f0]/20 bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold tracking-tight text-[#5e50ee] shadow-sm backdrop-blur-xs">
+          Placement Coach
+        </span>
+      </div>
 
       <SheetContent
         side="right"
@@ -557,15 +569,15 @@ export function VoiceAssistant() {
         <SheetHeader className="border-b border-border px-4 py-3 pr-11">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#7367f0]/15 text-[#7367f0]">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#7367f0] to-[#5e50ee] text-white shadow-xs">
+                <BotMessageSquare className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
                 <SheetTitle className="truncate text-sm font-bold">
-                  Placement Voice Assistant
+                  Placement Coach
                 </SheetTitle>
                 <SheetDescription className="truncate text-xs">
-                  Speak or type commands
+                  Ask about eliminations, remarks &amp; prep
                 </SheetDescription>
               </div>
             </div>
