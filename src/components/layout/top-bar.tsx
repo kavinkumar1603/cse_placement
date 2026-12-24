@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, ChevronDown, LogOut, Plus, Settings } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/login/actions";
+import { VoiceAssistant } from "@/components/assistant/voice-assistant";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -77,6 +78,7 @@ export function TopBar({ profile, batchYear }: TopBarProps) {
       </div>
 
       <div className="flex items-center gap-2.5">
+        <VoiceAssistant />
         {profile.role === "admin" && (
           <Link
             href="/settings"
