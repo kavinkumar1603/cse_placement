@@ -8,6 +8,7 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  FolderOpen,
   Pencil,
   Plus,
   Search,
@@ -32,6 +33,14 @@ const ConfirmDialog = dynamic(
   () => import("@/components/layout/confirm-dialog").then((m) => m.ConfirmDialog),
   { ssr: false }
 );
+const StudentDocumentsDialog = dynamic(
+  () =>
+    import("@/components/placement/student-documents-dialog").then(
+      (m) => m.StudentDocumentsDialog
+    ),
+  { ssr: false }
+);
+import type { DocumentViewerStudent } from "@/components/placement/student-documents-dialog";
 import { PaginationBar } from "@/components/tables/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,7 +103,17 @@ export function PlacedView({
     offerId: string;
     label: string;
   } | null>(null);
+  const [hasDocsOverrides, setHasDocsOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [activeDocStudent, setActiveDocStudent] =
+    useState<DocumentViewerStudent | null>(null);
   const [isDeleting, startDelete] = useTransition();
+
+  const getHasDocuments = (student: PlacedStudentRow): boolean =>
+    Object.prototype.hasOwnProperty.call(hasDocsOverrides, student.studentId)
+      ? hasDocsOverrides[student.studentId]
+      : student.hasDocuments;
 
   const ensureOfferOptionsLoaded = async () => {
     if (offerOptions) return;
@@ -302,6 +321,7 @@ export function PlacedView({
                     <TableHead>Starting On</TableHead>
                     <TableHead>Ending Date</TableHead>
                     <TableHead className="text-right">Package</TableHead>
+                    <TableHead className="text-center">Documents</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -368,6 +388,35 @@ export function PlacedView({
                         <TableCell className="text-right font-medium tabular-nums">
                           {formatOfferPackage(primaryOffer)}
                         </TableCell>
+                        <TableCell className="text-center">
+                          {(() => {
+                            const hasDocs = getHasDocuments(student);
+                            return (
+                              <Button
+                                type="button"
+                                variant={hasDocs ? "secondary" : "outline"}
+                                size="sm"
+                                className={
+                                  hasDocs
+                                    ? "h-7 gap-1.5 border-[#7367f0]/25 bg-[#7367f0]/10 px-2.5 text-xs font-medium text-[#5e50ee] hover:bg-[#7367f0]/20"
+                                    : "h-7 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                                }
+                                onClick={() =>
+                                  setActiveDocStudent({
+                                    studentId: student.studentId,
+                                    name: student.name,
+                                    registerNo: student.registerNo,
+                                    companyName: primaryOffer?.companyName,
+                                    hasDocuments: hasDocs,
+                                  })
+                                }
+                              >
+                                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                {hasDocs ? "View Docs" : "Add Docs"}
+                              </Button>
+                            );
+                          })()}
+                        </TableCell>
                         <TableCell className="text-right">
                           {primaryOffer && (
                             <div className="inline-flex items-center gap-1">
@@ -410,7 +459,7 @@ export function PlacedView({
 
                       {hasMultiple && isExpanded && (
                         <TableRow className="bg-muted/25 hover:bg-muted/25">
-                          <TableCell colSpan={13} className="p-4">
+                          <TableCell colSpan={14} className="p-4">
                             <div className="rounded-lg border bg-background p-3 space-y-2">
                               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                                 All Offers for {student.name} ({student.offers.length})
@@ -537,6 +586,26 @@ export function PlacedView({
           variant="destructive"
           isLoading={isDeleting}
           onConfirm={handleConfirmDelete}
+        />
+      )}
+
+      {activeDocStudent && (
+        <StudentDocumentsDialog
+          student={activeDocStudent}
+          onOpenChange={(open) => {
+            if (!open) setActiveDocStudent(null);
+          }}
+          onSaved={(studentId, hasDocuments) => {
+            setHasDocsOverrides((prev) => ({
+              ...prev,
+              [studentId]: hasDocuments,
+            }));
+            setActiveDocStudent((prev) =>
+              prev && prev.studentId === studentId
+                ? { ...prev, hasDocuments }
+                : prev
+            );
+          }}
         />
       )}
     </div>

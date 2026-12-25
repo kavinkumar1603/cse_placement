@@ -543,6 +543,7 @@ export function VoiceAssistant() {
           render={
             <button
               type="button"
+              suppressHydrationWarning
               aria-label="Open Placement Coach chatbot"
               className="group relative flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#7367f0] to-[#5e50ee] text-white shadow-lg shadow-[#7367f0]/35 ring-2 ring-white transition-all duration-200 hover:scale-105 hover:shadow-xl hover:shadow-[#7367f0]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7367f0] focus-visible:ring-offset-2 active:scale-95"
             />

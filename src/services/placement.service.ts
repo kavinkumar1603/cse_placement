@@ -28,6 +28,8 @@ export interface PlacedStudentRow {
   category: string | null;
   section: Section;
   mobileNo: string | null;
+  /** True when a Drive document link is stored server-side. Raw URLs never leave the server. */
+  hasDocuments: boolean;
   offers: PlacedOfferItem[];
 }
 
@@ -112,7 +114,9 @@ export async function listPlacedStudentsWithOffers(
   const [studentsRes, offersRes] = await Promise.all([
     supabase
       .from("students")
-      .select("id, register_no, roll_no, name, category, section, mobile_no, student_status!inner(status)")
+      .select(
+        "id, register_no, roll_no, name, category, section, mobile_no, drive_folder_url, student_status!inner(status)"
+      )
       .eq("batch_id", batchId)
       .eq("student_status.status", "placed")
       .order("section", { ascending: true })
@@ -127,7 +131,35 @@ export async function listPlacedStudentsWithOffers(
       .order("created_at", { ascending: true }),
   ]);
 
-  if (studentsRes.error || !studentsRes.data) {
+  let studentRows: Array<{
+    id: string;
+    register_no: string;
+    roll_no: string | null;
+    name: string;
+    category: string | null;
+    section: Section;
+    mobile_no: string | null;
+    drive_folder_url?: string | null;
+  }> = [];
+
+  if (studentsRes.error) {
+    // Graceful fallback if migration 013_student_drive_folder_url.sql has not been applied yet.
+    const fallbackRes = await supabase
+      .from("students")
+      .select(
+        "id, register_no, roll_no, name, category, section, mobile_no, student_status!inner(status)"
+      )
+      .eq("batch_id", batchId)
+      .eq("student_status.status", "placed")
+      .order("section", { ascending: true })
+      .order("register_no", { ascending: true });
+    if (fallbackRes.error || !fallbackRes.data) {
+      return [];
+    }
+    studentRows = fallbackRes.data;
+  } else if (studentsRes.data) {
+    studentRows = studentsRes.data;
+  } else {
     return [];
   }
 
@@ -154,7 +186,7 @@ export async function listPlacedStudentsWithOffers(
     offersByStudent.set(offer.student_id, list);
   }
 
-  return studentsRes.data.map((s) => ({
+  return studentRows.map((s) => ({
     studentId: s.id,
     registerNo: s.register_no,
     rollNo: s.roll_no,
@@ -162,8 +194,59 @@ export async function listPlacedStudentsWithOffers(
     category: s.category,
     section: s.section,
     mobileNo: s.mobile_no,
+    hasDocuments: Boolean(s.drive_folder_url && s.drive_folder_url.trim()),
     offers: offersByStudent.get(s.id) ?? [],
   }));
+}
+
+export async function getStudentDriveFolderUrl(
+  batchId: string,
+  studentId: string
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("students")
+    .select("drive_folder_url")
+    .eq("id", studentId)
+    .eq("batch_id", batchId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const val = (data as { drive_folder_url?: string | null }).drive_folder_url;
+  return val && val.trim() ? val.trim() : null;
+}
+
+export async function updateStudentDriveFolderUrl(
+  batchId: string,
+  studentId: string,
+  driveFolderUrl: string | null,
+  actorId: string
+): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("students")
+    .update({ drive_folder_url: driveFolderUrl })
+    .eq("id", studentId)
+    .eq("batch_id", batchId);
+
+  if (error) {
+    if (error.message?.includes("drive_folder_url")) {
+      throw new UserFacingError(
+        "Database column drive_folder_url is missing. Please run supabase/migrations/013_student_drive_folder_url.sql in Supabase SQL Editor."
+      );
+    }
+    throw dbFailure(error, "Unable to save Google Drive folder link.");
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: actorId,
+    action: "UPDATE",
+    entity_type: "students",
+    entity_id: studentId,
+    details: {
+      field: "drive_folder_url",
+      has_link: Boolean(driveFolderUrl),
+    },
+  });
 }
 
 export async function createOffer(

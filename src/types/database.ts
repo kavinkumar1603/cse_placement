@@ -85,6 +85,7 @@ export interface Database {
           address: string | null;
           aspirations: string | null;
           skills: string[];
+          drive_folder_url: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -106,6 +107,7 @@ export interface Database {
           address?: string | null;
           aspirations?: string | null;
           skills?: string[];
+          drive_folder_url?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -127,6 +129,7 @@ export interface Database {
           address?: string | null;
           aspirations?: string | null;
           skills?: string[];
+          drive_folder_url?: string | null;
           created_at?: string;
           updated_at?: string;
         };
